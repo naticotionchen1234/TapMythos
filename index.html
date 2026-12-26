@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="《狂点巨神录》（Tap Mythos）—— 东方水墨浮世绘精细像素风手机竖屏点击放置动作 RPG">
+  <title>狂点巨神录 · Tap Mythos</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23C93B2B' stroke='%23221D1A' stroke-width='3'/%3E%3Ctext x='16' y='23' font-size='18' font-weight='bold' text-anchor='middle' fill='%23F3E9D2' font-family='serif'%3E%E7%8B%82%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles/mobile.css">
+</head>
+<body>
+  <main id="app-frame" aria-label="狂点巨神录游戏画面">
+    <h1 class="sr-only">狂点巨神录 Tap Mythos</h1>
+
+    <!-- 1. 顶部卷轴 HUD 区 (10%) -->
+    <header id="top-hud">
+      <div class="hud-stage-scroll">
+        <div class="stage-scroll-rod stage-scroll-rod-top" aria-hidden="true"></div>
+        <div class="stage-scroll-body">
+          <div class="stage-label-en" id="hud-stage-en">STAGE 1</div>
+          <div class="stage-label-cn" id="hud-stage-cn">关卡 1</div>
+          <div class="stage-sub-row">
+            <span id="hud-wave" class="hud-wave-badge">1/5</span>
+            <span id="hud-boss-timer" class="hud-boss-timer hidden">BOSS: 30s</span>
+          </div>
+          <button type="button" id="btn-retry-boss" class="btn-retry-boss hidden">再战头目</button>
+        </div>
+        <div class="stage-scroll-rod stage-scroll-rod-bottom" aria-hidden="true"></div>
+      </div>
+
+      <div class="hud-hp-zone">
+        <div class="monster-title-row">
+          <span class="stage-theme-tag" id="hud-theme-name">烟雨松林</span>
+          <span class="monster-type-tag hidden" id="hud-monster-tag"></span>
+          <span class="monster-name" id="hud-monster-name">青林小鬼</span>
+        </div>
+        <div class="hp-bar-frame" id="hud-hp-frame" role="progressbar" aria-label="怪物生命值">
+          <img id="icon-oni" class="pixel-icon hp-oni-icon" alt="头目标记" src="">
+          <div class="hp-bar-track">
+            <div class="hp-bar-fill" id="hud-hp-fill"></div>
+            <span class="hp-bar-text" id="hud-hp-text">10 / 10</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-resources">
+        <div class="hud-res-col">
+          <div class="hud-res-row" title="金币">
+            <img id="icon-coin" class="pixel-icon res-icon" alt="金币" src="">
+            <span class="res-value" id="hud-gold">0</span>
+          </div>
+          <div class="hud-res-row" title="圣物">
+            <img id="icon-relic" class="pixel-icon res-icon" alt="圣物" src="">
+            <span class="res-value res-relic" id="hud-relics">0</span>
+          </div>
+        </div>
+        <button type="button" id="btn-settings" class="btn-settings" aria-label="设置" title="设置">
+          <img id="icon-gear" class="pixel-icon gear-icon" alt="设置" src="">
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 核心正面仰视战斗画布 (44%) -->
+    <section id="battle-section" aria-label="水墨战斗画布">
+      <canvas id="battle-canvas" width="195" height="370"></canvas>
+      <div class="battle-hint" id="battle-hint">狂点屏幕挥刀斩妖</div>
+      <div id="fairy-popup" class="fairy-popup hidden" role="status" aria-live="polite">
+        <img src="./assets/icons/fairy.png" alt="祥瑞精灵" class="fairy-popup-icon">
+        <div class="fairy-popup-body">
+          <div class="fairy-popup-title" id="fairy-popup-title">祥瑞赐福</div>
+          <div class="fairy-popup-desc" id="fairy-popup-desc">获得大额金币！</div>
+        </div>
+      </div>
+      <div class="fever-bar-wrap" aria-label="狂热连击条">
+        <div class="fever-label-row">
+          <span class="fever-title">狂热连击条 (FEVER)</span>
+          <span class="fever-percent" id="fever-percent">0%</span>
+        </div>
+        <div class="fever-track">
+          <div class="fever-fill" id="fever-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 主动技能与灵力条区 (11%) -->
+    <section id="skills-section" aria-label="主动技能与灵力">
+      <div id="skill-bar" class="skill-bar"></div>
+      <div class="mana-bar-wrap" aria-label="灵力值">
+        <div class="mana-track">
+          <div class="mana-fill" id="mana-fill"></div>
+          <span class="mana-text" id="mana-text">100 / 100 MP</span>
+          <span class="mana-regen" id="mana-regen">+2.0/s</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 底部可滑动养成面板 (35%) -->
+    <section id="upgrade-panel" aria-label="养成面板">
+      <nav id="panel-tabs" class="panel-tabs" role="tablist" aria-label="养成页签"></nav>
+      <div id="panel-list" class="panel-list" role="tabpanel"></div>
+      <footer id="panel-footer" class="panel-footer">
+        <div class="bulk-toggle-group" role="group" aria-label="批量升级切换">
+          <button type="button" class="btn-bulk is-active" data-buy-mode="x1">×1</button>
+          <button type="button" class="btn-bulk" data-buy-mode="x10">×10</button>
+          <button type="button" class="btn-bulk" data-buy-mode="max">MAX</button>
+        </div>
+        <button type="button" id="btn-prestige" class="btn-prestige is-locked">
+          <span class="prestige-main">轮回转生 / PRESTIGE</span>
+          <span class="prestige-sub" id="prestige-sub">第15关解锁 (1/15)</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- 跨区域特效画布（铜钱抛物线磁吸飞入顶部金币栏） -->
+    <canvas id="fx-overlay-canvas" aria-hidden="true"></canvas>
+
+    <!-- 设置弹窗 -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-scroll">
+        <div class="modal-header">
+          <h2 id="settings-title" class="modal-title">画卷设置</h2>
+          <button type="button" id="btn-close-settings" class="btn-modal-close" aria-label="关闭设置">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">音效开关</div>
+              <div class="setting-desc">竹刃破风、太鼓暴击与五声古筝合成音</div>
+            </div>
+            <button type="button" id="btn-toggle-mute" class="btn-setting-toggle">开启</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">大数显示格式</div>
+              <div class="setting-desc">预览：<span id="format-preview-sample" class="mono-sample">1.45aa</span></div>
+            </div>
+            <button type="button" id="btn-toggle-format" class="btn-setting-toggle">K/M/B/aa</button>
+          </div>
+
+          <div class="setting-divider"></div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">导出 Base64 存档码</div>
+              <div class="setting-desc">生成可迁移存档文本并自动复制</div>
+            </div>
+            <button type="button" id="btn-export-save" class="btn-setting-toggle">导出</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">导入存档码</div>
+              <div class="setting-desc">在下方粘贴 Base64 码后点击导入</div>
+            </div>
+            <button type="button" id="btn-import-save" class="btn-setting-toggle">导入</button>
+          </div>
+
+          <textarea id="save-code-area" class="save-code-area" rows="3" placeholder="点击「导出」生成存档码，或在此粘贴存档码后点击「导入」..." aria-label="存档码输入框"></textarea>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">重置游戏进度</div>
+              <div class="setting-desc">需二次确认（清空本地存档）</div>
+            </div>
+            <button type="button" id="btn-reset-save" class="btn-setting-toggle btn-setting-danger">重置进度</button>
+          </div>
+        </div>
+        <div class="modal-footer-seal">
+          <span class="seal-stamp">狂点巨神</span>
+          <span class="build-tag">v1.0 · 完整水墨版</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 装备对比拾取弹窗（第 5 步） -->
+    <div id="equipment-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="equip-modal-title">
+      <div class="modal-scroll">
+        <div class="modal-header">
+          <h2 id="equip-modal-title" class="modal-title">战利品拾取</h2>
+          <button type="button" id="btn-close-equip" class="btn-modal-close" aria-label="关闭装备弹窗">×</button>
+        </div>
+        <div class="modal-body" id="equip-modal-body"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-equip-salvage" class="btn-modal-secondary">直接分解</button>
+          <button type="button" id="btn-equip-confirm" class="btn-modal-primary">一键换装</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 轮回转生确认弹窗（第 5 步） -->
+    <div id="prestige-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prestige-modal-title">
+      <div class="modal-scroll">
+        <div class="modal-header">
+          <h2 id="prestige-modal-title" class="modal-title">轮回转生</h2>
+          <button type="button" id="btn-close-prestige" class="btn-modal-close" aria-label="关闭转生弹窗">×</button>
+        </div>
+        <div class="modal-body" id="prestige-modal-body"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-prestige-cancel" class="btn-modal-secondary">再战片刻</button>
+          <button type="button" id="btn-prestige-confirm" class="btn-modal-purple">确认转生</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 离线挂机收益弹窗（第 7 步） -->
+    <div id="offline-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="offline-modal-title">
+      <div class="modal-scroll">
+        <div class="modal-header">
+          <h2 id="offline-modal-title" class="modal-title">欢迎归来 · 离线挂机收益</h2>
+          <button type="button" id="btn-close-offline" class="btn-modal-close" aria-label="关闭离线收益弹窗">×</button>
+        </div>
+        <div class="modal-body" id="offline-modal-body"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-offline-claim" class="btn-modal-primary">领取收益</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 轻提示 Toast -->
+    <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

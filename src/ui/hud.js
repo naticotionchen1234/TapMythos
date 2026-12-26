@@ -1,0 +1,538 @@
+import { formatBigNumber, BigNumber } from '../core/bigNumber.js';
+import { getStageTheme } from '../data/stages.js';
+import { getPixelIcon } from '../canvas/spriteFactory.js';
+
+const PREVIEW_SAMPLE_VALUE = BigNumber.from('1.45e15'); // 1.45aa <-> 1.45e15
+
+const MONSTER_TAG_META = {
+  boss: { text: '头目', cls: 'type-boss' },
+  major_boss: { text: '巨神', cls: 'type-major_boss' },
+  chesterson: { text: '宝箱×10', cls: 'type-chesterson' },
+  portar: { text: '跳关+5', cls: 'type-portar' },
+  manni: { text: '+20MP', cls: 'type-manni' },
+};
+
+export class HUDController {
+  constructor(store, skills, themes, audio, callbacks = {}) {
+    this.store = store;
+    this.skills = skills;
+    this.themes = themes;
+    this.audio = audio;
+    this.callbacks = callbacks;
+    this.toastTimer = null;
+    this.goldPopTimer = null;
+    this.manaPopTimer = null;
+    this.fairyPopupTimer = null;
+
+    this.el = {
+      battleSection: document.getElementById('battle-section'),
+      battleHint: document.getElementById('battle-hint'),
+      feverWrap: document.querySelector('.fever-bar-wrap'),
+      feverTitle: document.querySelector('.fever-title'),
+      stageScrollBody: document.querySelector('.stage-scroll-body'),
+      stageEn: document.getElementById('hud-stage-en'),
+      stageCn: document.getElementById('hud-stage-cn'),
+      wave: document.getElementById('hud-wave'),
+      bossTimer: document.getElementById('hud-boss-timer'),
+      retryBoss: document.getElementById('btn-retry-boss'),
+      themeName: document.getElementById('hud-theme-name'),
+      monsterTag: document.getElementById('hud-monster-tag'),
+      monsterName: document.getElementById('hud-monster-name'),
+      hpFrame: document.getElementById('hud-hp-frame'),
+      hpFill: document.getElementById('hud-hp-fill'),
+      hpText: document.getElementById('hud-hp-text'),
+      gold: document.getElementById('hud-gold'),
+      goldRow: document.getElementById('hud-gold')?.closest('.hud-res-row') ?? null,
+      relics: document.getElementById('hud-relics'),
+      feverFill: document.getElementById('fever-fill'),
+      feverPercent: document.getElementById('fever-percent'),
+      skillBar: document.getElementById('skill-bar'),
+      manaTrack: document.querySelector('.mana-track'),
+      manaFill: document.getElementById('mana-fill'),
+      manaText: document.getElementById('mana-text'),
+      manaRegen: document.getElementById('mana-regen'),
+      fairyPopup: document.getElementById('fairy-popup'),
+      fairyPopupTitle: document.getElementById('fairy-popup-title'),
+      fairyPopupDesc: document.getElementById('fairy-popup-desc'),
+      btnSettings: document.getElementById('btn-settings'),
+      settingsModal: document.getElementById('settings-modal'),
+      btnCloseSettings: document.getElementById('btn-close-settings'),
+      btnToggleMute: document.getElementById('btn-toggle-mute'),
+      btnToggleFormat: document.getElementById('btn-toggle-format'),
+      formatPreviewSample: document.getElementById('format-preview-sample'),
+      toast: document.getElementById('toast-banner'),
+      iconOni: document.getElementById('icon-oni'),
+      iconCoin: document.getElementById('icon-coin'),
+      iconRelic: document.getElementById('icon-relic'),
+      iconGear: document.getElementById('icon-gear'),
+      equipmentModal: document.getElementById('equipment-modal'),
+      equipModalBody: document.getElementById('equip-modal-body'),
+      btnCloseEquip: document.getElementById('btn-close-equip'),
+      btnEquipSalvage: document.getElementById('btn-equip-salvage'),
+      btnEquipConfirm: document.getElementById('btn-equip-confirm'),
+      prestigeModal: document.getElementById('prestige-modal'),
+      prestigeModalBody: document.getElementById('prestige-modal-body'),
+      btnClosePrestige: document.getElementById('btn-close-prestige'),
+      btnPrestigeCancel: document.getElementById('btn-prestige-cancel'),
+      btnPrestigeConfirm: document.getElementById('btn-prestige-confirm'),
+      btnExportSave: document.getElementById('btn-export-save'),
+      btnImportSave: document.getElementById('btn-import-save'),
+      btnResetSave: document.getElementById('btn-reset-save'),
+      saveCodeArea: document.getElementById('save-code-area'),
+      offlineModal: document.getElementById('offline-modal'),
+      offlineModalBody: document.getElementById('offline-modal-body'),
+      btnCloseOffline: document.getElementById('btn-close-offline'),
+      btnOfflineClaim: document.getElementById('btn-offline-claim'),
+    };
+    this.resetConfirmTimer = null;
+    this.resetArmed = false;
+
+    this.initStaticIcons();
+    this.renderSkillButtons();
+    this.bindEvents();
+    this.render(this.store.getState());
+  }
+
+  initStaticIcons() {
+    this.el.iconOni.src = getPixelIcon('oni');
+    this.el.iconCoin.src = getPixelIcon('coin');
+    this.el.iconRelic.src = getPixelIcon('relic');
+    this.el.iconGear.src = getPixelIcon('gear');
+  }
+
+  renderSkillButtons() {
+    this.el.skillBar.innerHTML = '';
+    for (const skill of this.skills) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'skill-btn is-locked';
+      btn.dataset.skillId = skill.id;
+      btn.id = `skill-btn-${skill.id}`;
+      btn.title = `${skill.name}（Lv.${skill.unlock_level}解锁）`;
+
+      const lockBadge = document.createElement('span');
+      lockBadge.className = 'skill-lock-badge';
+      lockBadge.textContent = `Lv.${skill.unlock_level}`;
+
+      const manaBadge = document.createElement('span');
+      manaBadge.className = 'skill-mana-badge';
+      manaBadge.textContent = `${skill.mana_cost}`;
+
+      const activeTimer = document.createElement('span');
+      activeTimer.className = 'skill-active-timer hidden';
+
+      const cdMask = document.createElement('span');
+      cdMask.className = 'skill-cd-mask hidden';
+      cdMask.setAttribute('aria-hidden', 'true');
+
+      const cdText = document.createElement('span');
+      cdText.className = 'skill-cd-text hidden';
+
+      const img = document.createElement('img');
+      img.className = 'pixel-icon skill-icon';
+      img.src = getPixelIcon(skill.iconKey);
+      img.alt = skill.name;
+
+      const label = document.createElement('span');
+      label.className = 'skill-name';
+      label.textContent = skill.name;
+
+      btn.append(img, label, cdMask, cdText, lockBadge, manaBadge, activeTimer);
+      btn.addEventListener('click', () => {
+        if (typeof this.callbacks.onCastSkill === 'function') {
+          this.callbacks.onCastSkill(skill.id);
+        }
+      });
+
+      this.el.skillBar.appendChild(btn);
+    }
+  }
+
+  bindEvents() {
+    this.el.btnSettings.addEventListener('click', () => {
+      this.store.toggleSettings(true);
+    });
+
+    this.el.btnCloseSettings.addEventListener('click', () => {
+      this.store.toggleSettings(false);
+    });
+
+    this.el.settingsModal.addEventListener('click', (event) => {
+      if (event.target === this.el.settingsModal) {
+        this.store.toggleSettings(false);
+      }
+    });
+
+    this.el.btnToggleMute.addEventListener('click', () => {
+      this.store.toggleMute();
+      const muted = this.store.getState().settings.muted;
+      this.audio?.setMuted(muted);
+      if (!muted) this.audio?.unlock?.();
+      this.showToast(muted ? '已静音' : '已开启东方合成音效');
+    });
+
+    this.el.btnToggleFormat.addEventListener('click', () => {
+      this.store.toggleNumberFormat();
+      const fmt = this.store.getState().settings.numberFormat;
+      this.showToast(fmt === 'suffix' ? '已切换：K/M/B/aa 简写' : '已切换：科学计数法');
+    });
+
+    this.el.retryBoss.addEventListener('click', () => {
+      if (typeof this.callbacks.onRetryBoss === 'function') {
+        this.callbacks.onRetryBoss();
+      }
+    });
+
+    this.el.btnCloseEquip?.addEventListener('click', () => this.closeEquipmentModal());
+    this.el.equipmentModal?.addEventListener('click', (e) => {
+      if (e.target === this.el.equipmentModal) this.closeEquipmentModal();
+    });
+    this.el.btnEquipSalvage?.addEventListener('click', () => {
+      this.callbacks.onSalvageEquipment?.();
+      this.closeEquipmentModal();
+    });
+    this.el.btnEquipConfirm?.addEventListener('click', () => {
+      this.callbacks.onEquipDrop?.();
+      this.closeEquipmentModal();
+    });
+
+    this.el.btnClosePrestige?.addEventListener('click', () => this.closePrestigeModal());
+    this.el.btnPrestigeCancel?.addEventListener('click', () => this.closePrestigeModal());
+    this.el.prestigeModal?.addEventListener('click', (e) => {
+      if (e.target === this.el.prestigeModal) this.closePrestigeModal();
+    });
+    this.el.btnPrestigeConfirm?.addEventListener('click', () => {
+      this.callbacks.onConfirmPrestige?.();
+      this.closePrestigeModal();
+    });
+
+    // 第 7 步：导出/导入 Base64 存档码与二次确认重置
+    this.el.btnExportSave?.addEventListener('click', () => {
+      const code = this.store.exportSaveBase64();
+      if (this.el.saveCodeArea) {
+        this.el.saveCodeArea.value = code;
+        this.el.saveCodeArea.select();
+      }
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      this.showToast('已生成 Base64 存档码并尝试复制', 2200);
+    });
+
+    this.el.btnImportSave?.addEventListener('click', () => {
+      const raw = this.el.saveCodeArea?.value ?? '';
+      const res = this.store.importSaveBase64(raw);
+      if (res.ok) {
+        this.callbacks.onAfterImport?.();
+        this.store.toggleSettings(false);
+        this.showToast('存档导入成功！', 2200);
+      } else {
+        this.showToast(res.error || '存档导入失败', 2400);
+      }
+    });
+
+    this.el.btnResetSave?.addEventListener('click', () => {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        this.el.btnResetSave.classList.add('is-armed');
+        this.el.btnResetSave.textContent = '确认清空?';
+        this.showToast('再次点击「确认清空?」将永久重置进度（5 秒内取消）', 2400);
+        if (this.resetConfirmTimer) clearTimeout(this.resetConfirmTimer);
+        this.resetConfirmTimer = setTimeout(() => {
+          this.disarmReset();
+        }, 5000);
+      } else {
+        this.disarmReset();
+        this.callbacks.onConfirmReset?.();
+        this.store.toggleSettings(false);
+        this.showToast('进度已重置，重新踏上斩妖之旅', 2200);
+      }
+    });
+
+    this.el.btnCloseOffline?.addEventListener('click', () => {
+      this.callbacks.onClaimOffline?.();
+      this.closeOfflineModal();
+    });
+    this.el.btnOfflineClaim?.addEventListener('click', () => {
+      this.callbacks.onClaimOffline?.();
+      this.closeOfflineModal();
+    });
+  }
+
+  disarmReset() {
+    this.resetArmed = false;
+    if (this.resetConfirmTimer) {
+      clearTimeout(this.resetConfirmTimer);
+      this.resetConfirmTimer = null;
+    }
+    if (this.el.btnResetSave) {
+      this.el.btnResetSave.classList.remove('is-armed');
+      this.el.btnResetSave.textContent = '重置进度';
+    }
+  }
+
+  formatDurationText(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (h > 0) return `${h} 小时 ${m} 分钟`;
+    return `${Math.max(1, m)} 分钟`;
+  }
+
+  openOfflineModal(reward, fmt) {
+    if (!this.el.offlineModal || !this.el.offlineModalBody || !reward) return;
+    const durText = this.formatDurationText(reward.cappedSeconds);
+    const capNote = reward.wasCapped ? '（已达 8 小时上限）' : '';
+    const dreamTag = reward.dreamMult > 1 ? '<span class="offline-tag">卧游天赋 ×2 生效中</span>' : '';
+    const pushLine = reward.stagesPushed > 0
+      ? `<div class="prestige-info-item">离线推关：<strong>+${reward.stagesPushed} 关</strong>（推进至第 ${reward.newStage} 关）</div>`
+      : '<div class="prestige-info-item">当前处于历史最高层，伙伴已全力挂机刷金</div>';
+
+    this.el.offlineModalBody.innerHTML = `
+      <div class="offline-hero-box">
+        <div style="font-size:11px;font-weight:800;color:#221D1A">离线时长：${durText} ${capNote}</div>
+        <div class="offline-gold-num">+${formatBigNumber(reward.goldEarned, fmt)} 金币</div>
+        ${dreamTag}
+      </div>
+      <div class="prestige-info-list">${pushLine}</div>
+    `;
+    this.el.offlineModal.classList.remove('hidden');
+  }
+
+  closeOfflineModal() {
+    this.el.offlineModal?.classList.add('hidden');
+  }
+
+  openEquipmentModal(dropItem, currentItem) {
+    if (!this.el.equipmentModal || !this.el.equipModalBody || !dropItem) return;
+    const iconUrl = getPixelIcon(dropItem.slot);
+    const diff = currentItem ? dropItem.score - currentItem.score : dropItem.score;
+    const diffText = currentItem
+      ? (diff > 0 ? `战力评分 +${diff} ▲` : (diff < 0 ? `战力评分 ${diff} ▼` : '战力持平'))
+      : '空槽直接穿戴 ▲';
+
+    this.el.equipModalBody.innerHTML = `
+      <div class="equip-compare-box is-new">
+        <img class="equip-compare-icon" src="${iconUrl}" alt="${dropItem.name}">
+        <div class="equip-compare-info">
+          <div class="equip-compare-title"><span class="item-tag tag-rarity-${dropItem.rarity}">${dropItem.rarityLabel}</span> ${dropItem.name} (新战利品)</div>
+          <div class="equip-compare-sub">${dropItem.summaryText}</div>
+          <div class="equip-compare-sub" style="color:#C93B2B">${diffText} · 分解得 ${dropItem.salvageRelics} 圣物</div>
+        </div>
+      </div>
+      <div class="equip-compare-box">
+        <img class="equip-compare-icon" src="${iconUrl}" alt="当前装备">
+        <div class="equip-compare-info">
+          <div class="equip-compare-title">${currentItem ? `<span class="item-tag tag-rarity-${currentItem.rarity}">${currentItem.rarityLabel}</span> ${currentItem.name} (当前)` : '当前未穿戴装备'}</div>
+          <div class="equip-compare-sub">${currentItem ? `${currentItem.summaryText} · 淘汰自动分解 +${currentItem.salvageRelics} 圣物` : '点击「一键换装」立刻获得战力加成'}</div>
+        </div>
+      </div>
+    `;
+    this.el.equipmentModal.classList.remove('hidden');
+  }
+
+  closeEquipmentModal() {
+    this.el.equipmentModal?.classList.add('hidden');
+  }
+
+  openPrestigeModal(relicsGainBN, startStage, currentStage, highestStage, fmt) {
+    if (!this.el.prestigeModal || !this.el.prestigeModalBody) return;
+    const canConfirm = relicsGainBN.gt(0);
+    this.el.prestigeModalBody.innerHTML = `
+      <div class="prestige-relic-hero">
+        <div style="font-size:11px;opacity:0.9">本次转生可结算圣物</div>
+        <div class="prestige-relic-num">+${formatBigNumber(relicsGainBN, fmt)}</div>
+        <div style="font-size:10.5px;opacity:0.88">当前第 ${currentStage} 关 · 历史最高第 ${highestStage} 关</div>
+      </div>
+      <div class="prestige-info-list">
+        <div class="prestige-info-item is-reset">将会重置：关卡（回至第 ${startStage} 关）、金币、剑圣、伙伴与技能等级</div>
+        <div class="prestige-info-item">永久保留：圣物、神器、3 槽装备、天赋点、灵兽毛毛与历史最高层</div>
+      </div>
+    `;
+    if (this.el.btnPrestigeConfirm) {
+      this.el.btnPrestigeConfirm.disabled = !canConfirm;
+    }
+    this.el.prestigeModal.classList.remove('hidden');
+  }
+
+  closePrestigeModal() {
+    this.el.prestigeModal?.classList.add('hidden');
+  }
+
+  showToast(message, durationMs = 1800) {
+    if (!this.el.toast) return;
+    this.el.toast.textContent = message;
+    this.el.toast.classList.remove('hidden');
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.el.toast.classList.add('hidden');
+    }, durationMs);
+  }
+
+  showFairyPopup(title, desc, durationMs = 2600) {
+    if (!this.el.fairyPopup) return;
+    this.el.fairyPopupTitle.textContent = title;
+    this.el.fairyPopupDesc.textContent = desc;
+    this.el.fairyPopup.classList.remove('hidden');
+    if (this.fairyPopupTimer) clearTimeout(this.fairyPopupTimer);
+    this.fairyPopupTimer = setTimeout(() => {
+      this.el.fairyPopup?.classList.add('hidden');
+    }, durationMs);
+  }
+
+  pulseGold() {
+    if (!this.el.goldRow) return;
+    this.el.goldRow.classList.add('is-gold-pop');
+    if (this.goldPopTimer) clearTimeout(this.goldPopTimer);
+    this.goldPopTimer = setTimeout(() => {
+      this.el.goldRow?.classList.remove('is-gold-pop');
+    }, 110);
+  }
+
+  pulseMana() {
+    if (!this.el.manaTrack) return;
+    this.el.manaTrack.classList.add('is-mana-pop');
+    if (this.manaPopTimer) clearTimeout(this.manaPopTimer);
+    this.manaPopTimer = setTimeout(() => {
+      this.el.manaTrack?.classList.remove('is-mana-pop');
+    }, 360);
+  }
+
+  render(state) {
+    const fmt = state.settings.numberFormat;
+    const theme = getStageTheme(state.stage, this.themes);
+    const monstersPerStage = this.store.config?.balance?.monsters_per_stage ?? 5;
+    const monsterType = state.monster?.type ?? 'normal';
+
+    this.el.stageEn.textContent = `STAGE ${state.stage}`;
+    this.el.stageCn.textContent = `关卡 ${state.stage}`;
+    this.el.themeName.textContent = theme.name;
+    this.el.themeName.className = `stage-theme-tag theme-${theme.index}`;
+    this.el.monsterName.textContent = state.monster.name;
+
+    if (this.el.battleHint) {
+      this.el.battleHint.classList.toggle('is-hidden', Boolean(state.ui.hasTapped));
+    }
+
+    // 怪物类型角标
+    const tagMeta = MONSTER_TAG_META[monsterType];
+    if (this.el.monsterTag) {
+      if (tagMeta) {
+        this.el.monsterTag.textContent = tagMeta.text;
+        this.el.monsterTag.className = `monster-type-tag ${tagMeta.cls}`;
+      } else {
+        this.el.monsterTag.className = 'monster-type-tag hidden';
+      }
+    }
+
+    // 血条配色模式
+    if (this.el.hpFrame) {
+      this.el.hpFrame.className = 'hp-bar-frame';
+      if (state.isMajorBoss) this.el.hpFrame.classList.add('is-boss-mode', 'is-major-boss');
+      else if (state.isBoss) this.el.hpFrame.classList.add('is-boss-mode');
+      else if (monsterType === 'chesterson') this.el.hpFrame.classList.add('is-chesterson');
+      else if (monsterType === 'portar') this.el.hpFrame.classList.add('is-portar');
+      else if (monsterType === 'manni') this.el.hpFrame.classList.add('is-manni');
+      else this.el.hpFrame.classList.add('is-normal-mode');
+    }
+
+    // 关卡波次 / Boss 倒计时 / 超时「再战头目」按钮
+    if (this.el.stageScrollBody) {
+      this.el.stageScrollBody.classList.toggle('is-boss-retry', Boolean(state.bossFailed));
+    }
+    if (state.isBoss) {
+      this.el.wave.classList.add('hidden');
+      this.el.bossTimer.classList.remove('hidden');
+      const sec = Math.max(0, Math.ceil(state.bossTimer));
+      this.el.bossTimer.textContent = `BOSS: ${sec}s`;
+      this.el.bossTimer.classList.toggle('is-urgent', state.bossTimer <= 8);
+    } else {
+      this.el.wave.classList.remove('hidden');
+      this.el.wave.textContent = state.bossFailed ? '刷金中' : `${state.wave}/${monstersPerStage}`;
+      this.el.bossTimer.classList.add('hidden');
+      this.el.bossTimer.classList.remove('is-urgent');
+    }
+    this.el.retryBoss.classList.toggle('hidden', !state.bossFailed);
+
+    const hpPct = state.monster.maxHp.isZero()
+      ? 0
+      : Math.max(0, Math.min(100, state.monster.hp.div(state.monster.maxHp).toNumber() * 100));
+    this.el.hpFill.style.width = `${hpPct}%`;
+    this.el.hpText.textContent = `${formatBigNumber(state.monster.hp, fmt)} / ${formatBigNumber(state.monster.maxHp, fmt)}`;
+
+    this.el.gold.textContent = formatBigNumber(state.gold, fmt);
+    this.el.relics.textContent = formatBigNumber(state.relics, fmt);
+
+    const feverPct = Math.max(0, Math.min(100, Math.round(state.fever.charge * 100)));
+    const feverActive = Boolean(state.fever.active);
+    this.el.feverFill.style.width = `${feverPct}%`;
+    if (this.el.battleSection) {
+      this.el.battleSection.classList.toggle('is-fever-active', feverActive);
+    }
+    if (this.el.feverWrap) {
+      this.el.feverWrap.classList.toggle('is-fever-active', feverActive);
+    }
+    if (feverActive) {
+      const feverMult = (state.talents?.wild_ink ?? 0) > 0 ? 3 : 2;
+      if (this.el.feverTitle) this.el.feverTitle.textContent = `狂热燃起 · 伤害×${feverMult} 暴击+30%`;
+      this.el.feverPercent.textContent = `${state.fever.remaining.toFixed(1)}s`;
+    } else {
+      if (this.el.feverTitle) this.el.feverTitle.textContent = '狂热连击条 (FEVER)';
+      this.el.feverPercent.textContent = `${feverPct}%`;
+    }
+
+    const manaPct = state.maxMana > 0 ? Math.max(0, Math.min(100, (state.mana / state.maxMana) * 100)) : 0;
+    this.el.manaFill.style.width = `${manaPct}%`;
+    this.el.manaText.textContent = `${Math.floor(state.mana)} / ${state.maxMana} MP`;
+    this.el.manaRegen.textContent = `+${state.manaRegen.toFixed(1)}/s`;
+
+    // 技能状态（解锁、激活发光、冷却扇形遮罩与倒计时、缺蓝置暗）
+    for (const skill of this.skills) {
+      const btn = document.getElementById(`skill-btn-${skill.id}`);
+      if (!btn) continue;
+      const skState = state.skills?.[skill.id] ?? {};
+      const unlocked = state.swordmasterLevel >= skill.unlock_level || (skState.level ?? 0) > 0;
+      const activeRem = skState.activeRemaining ?? 0;
+      const cdRem = skState.cooldownRemaining ?? 0;
+      const cdTotal = Math.max(0.01, skState.cooldownTotal || skill.cooldown || 15);
+      const isBuffActive = activeRem > 0;
+      const isOnCd = !isBuffActive && cdRem > 0;
+      const noMana = unlocked && !isBuffActive && !isOnCd && state.mana < skill.mana_cost;
+
+      btn.classList.toggle('is-locked', !unlocked && !isBuffActive);
+      btn.classList.toggle('is-active-buff', isBuffActive);
+      btn.classList.toggle('is-cooldown', isOnCd);
+      btn.classList.toggle('is-no-mana', noMana);
+
+      const lockBadge = btn.querySelector('.skill-lock-badge');
+      if (lockBadge) {
+        lockBadge.classList.toggle('hidden', unlocked || isBuffActive);
+      }
+
+      const timerEl = btn.querySelector('.skill-active-timer');
+      if (timerEl) {
+        timerEl.classList.toggle('hidden', !isBuffActive);
+        if (isBuffActive) timerEl.textContent = `${Math.ceil(activeRem)}s`;
+      }
+
+      const cdMask = btn.querySelector('.skill-cd-mask');
+      const cdText = btn.querySelector('.skill-cd-text');
+      if (cdMask && cdText) {
+        cdMask.classList.toggle('hidden', !isOnCd);
+        cdText.classList.toggle('hidden', !isOnCd);
+        if (isOnCd) {
+          const deg = Math.max(0, Math.min(360, Math.round((cdRem / cdTotal) * 360)));
+          cdMask.style.setProperty('--cd-deg', `${deg}deg`);
+          cdText.textContent = `${Math.ceil(cdRem)}s`;
+        }
+      }
+    }
+
+    // 设置弹窗状态
+    this.el.settingsModal.classList.toggle('hidden', !state.ui.settingsOpen);
+    this.el.btnToggleMute.textContent = state.settings.muted ? '已静音' : '开启';
+    this.el.btnToggleMute.classList.toggle('is-off', state.settings.muted);
+    this.el.btnToggleFormat.textContent = fmt === 'suffix' ? 'K/M/B/aa' : '科学计数法';
+    this.el.formatPreviewSample.textContent = formatBigNumber(PREVIEW_SAMPLE_VALUE, fmt);
+  }
+}

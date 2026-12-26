@@ -1,0 +1,506 @@
+import { BigNumber } from './bigNumber.js';
+
+/**
+ * 第 3 步完整数值公式与 7 乘区伤害体系（严格对齐 01 号策划案与 config/game_config.json）
+ * TotalDmg = BaseDmg * M_hero * M_artifact * M_gear * M_talent * M_skill * M_fever * M_crit
+ */
+
+export function getSwordmasterTapDamage(level) {
+  const lv = Math.max(1, Math.floor(level));
+  const scaling = BigNumber.from(1.06).pow(lv).mul(1.5 * lv);
+  return BigNumber.ONE.add(scaling);
+}
+
+export function getSwordmasterUpgradeCost(level, buyMode = 'x1', currentGold = BigNumber.ZERO) {
+  const base = BigNumber.from(5);
+  const growth = 1.08;
+  const start = Math.max(0, Math.floor(level) - 1);
+  return computeGeometricBulkCost(base, growth, start, buyMode, currentGold);
+}
+
+export function getHeroUpgradeCost(baseCost, currentLevel, buyMode = 'x1', currentGold = BigNumber.ZERO, growth = 1.15) {
+  return computeGeometricBulkCost(BigNumber.from(baseCost), growth, Math.max(0, Math.floor(currentLevel)), buyMode, currentGold);
+}
+
+export function getHeroDps(heroConfig, level) {
+  if (!heroConfig || level <= 0) return BigNumber.ZERO;
+  let mult = 1;
+  if (heroConfig.milestones) {
+    if (level >= 25 && heroConfig.milestones['25'] === 'self_x2') mult *= 2;
+    if (level >= 25 && heroConfig.milestones['25'] === 'self_x3') mult *= 3;
+    if (level >= 200 && heroConfig.milestones['200'] === 'self_x4') mult *= 4;
+  }
+  return BigNumber.from(heroConfig.base_dps).mul(level).mul(mult);
+}
+
+export function getHeroTotalDps(state, heroesConfig = [], heroDpsMult = BigNumber.ONE) {
+  let total = BigNumber.ZERO;
+  if (!state?.heroes || !Array.isArray(heroesConfig)) return total;
+  for (const hero of heroesConfig) {
+    const lv = state.heroes[hero.id] ?? 0;
+    if (lv > 0) {
+      total = total.add(getHeroDps(hero, lv));
+    }
+  }
+  return total.mul(heroDpsMult);
+}
+
+export function getSkillEffectMult(level) {
+  return 1 + Math.max(0, Math.floor(level) - 1) * 0.2;
+}
+
+export function getSkillUpgradeCost(skillConfig, currentLevel) {
+  const unlockLv = skillConfig?.unlock_level ?? 5;
+  const base = Math.ceil(15 * Math.pow(1.18, unlockLv));
+  return BigNumber.from(base)
+    .mul(BigNumber.from(1.65).pow(Math.max(0, Math.floor(currentLevel) - 1)))
+    .ceil();
+}
+
+export function getSkillDurationSeconds(skillConfig, mults = null) {
+  const base = skillConfig?.duration ?? 0;
+  if (base <= 0) return 0;
+  return base * (mults?.skillDurationMult ?? 1);
+}
+
+export function getSkillCooldownSeconds(skillConfig, mults = null) {
+  const base = skillConfig?.cooldown ?? 15;
+  const reduce = mults?.skillCdReduce ?? 0;
+  return Math.max(3, base * (1 - reduce));
+}
+
+/**
+ * 汇总全部 7 大独立乘区与衍生数值（伙伴突破/神器/装备/天赋/主动技能/狂热）
+ */
+export function computeMultipliers(state, data = {}, config = null) {
+  const balance = config?.balance ?? {};
+  const feverCfg = balance.fever ?? {};
+  const spCfg = balance.special_spawns ?? {};
+
+  const heroesCfg = data.heroes ?? config?.heroes ?? [];
+  const artifacts = state?.artifacts ?? {};
+  const talents = state?.talents ?? {};
+  const skills = state?.skills ?? {};
+  const equip = state?.equipment ?? {};
+
+  // 1) 伙伴突破被动
+  let heroAllDmg = 1;
+  let heroTapDmg = 1;
+  let heroDpsBonus = 1;
+  let heroBossDmg = 1;
+  let heroGold = 1;
+  let heroChestersonGold = 1;
+  let heroCritChance = 0;
+  let heroCritDmgAdd = 0;
+  let tapInheritRatio = 0;
+  let manaMaxBonus = 0;
+  let skillCdReduce = 0;
+
+  for (const h of heroesCfg) {
+    const lv = state?.heroes?.[h.id] ?? 0;
+    const ms = h.milestones ?? {};
+    if (lv >= 50) {
+      const m50 = ms['50'];
+      if (m50 === 'all_dmg_15pct') heroAllDmg *= 1.15;
+      else if (m50 === 'crit_chance_2pct') heroCritChance += 0.02;
+      else if (m50 === 'tap_dmg_25pct') heroTapDmg *= 1.25;
+      else if (m50 === 'crit_dmg_30pct') heroCritDmgAdd += 0.3;
+      else if (m50 === 'hero_dps_25pct') heroDpsBonus *= 1.25;
+      else if (m50 === 'boss_dmg_25pct') heroBossDmg *= 1.25;
+      else if (m50 === 'chesterson_gold_40pct') heroChestersonGold *= 1.4;
+      else if (m50 === 'crit_chance_3pct') heroCritChance += 0.03;
+      else if (m50 === 'mana_max_plus_20') manaMaxBonus += 20;
+      else if (m50 === 'crit_dmg_50pct') heroCritDmgAdd += 0.5;
+    }
+    if (lv >= 100) {
+      const m100 = ms['100'];
+      if (m100 === 'tap_inherit_1pct') tapInheritRatio += 0.01;
+      else if (m100 === 'all_gold_20pct') heroGold *= 1.2;
+      else if (m100 === 'all_dmg_20pct') heroAllDmg *= 1.2;
+      else if (m100 === 'tap_inherit_1_5pct') tapInheritRatio += 0.015;
+      else if (m100 === 'skill_cd_minus_5pct') skillCdReduce += 0.05;
+      else if (m100 === 'all_dmg_25pct') heroAllDmg *= 1.25;
+      else if (m100 === 'tap_inherit_2pct') tapInheritRatio += 0.02;
+      else if (m100 === 'hero_dps_35pct') heroDpsBonus *= 1.35;
+      else if (m100 === 'all_dmg_40pct') heroAllDmg *= 1.4;
+      else if (m100 === 'tap_inherit_3pct') tapInheritRatio += 0.03;
+    }
+    if (lv >= 200 && ms['200'] === 'all_dmg_x2') {
+      heroAllDmg *= 2;
+    }
+  }
+
+  // 2) 12 件神器独立乘区
+  const artBook = artifacts.book_of_shadows ?? 0;
+  const artCup = artifacts.greed_cup ?? 0;
+  const artCompass = Math.min(20, artifacts.fortune_compass ?? 0);
+  const artBlade = artifacts.titan_blade ?? 0;
+  const artGauntlet = artifacts.berserk_gauntlet ?? 0;
+  const artBanner = artifacts.yokai_banner ?? 0;
+  const artFang = artifacts.dragon_fang ?? 0;
+  const artHourglass = Math.min(20, artifacts.time_hourglass ?? 0);
+  const artGourd = Math.min(20, artifacts.spirit_gourd ?? 0);
+  const artPortal = Math.min(10, artifacts.portal_scroll ?? 0);
+  const artScythe = Math.min(15, artifacts.reaper_scythe ?? 0);
+  const artHammer = Math.min(10, artifacts.armor_hammer ?? 0);
+
+  const relicMult = 1 + artBook * 0.15;
+  const artGoldMult = 1 + artCup * 0.2;
+  const artAllDmg = 1 + artBlade * 0.15;
+  const artTapDmg = 1 + artGauntlet * 0.25;
+  const artHeroDps = 1 + artBanner * 0.25;
+  const artCritDmg = 1 + artFang * 0.3;
+  const skillDurationMult = 1 + artHourglass * 0.1;
+  const manaRegenMult = 1 + artGourd * 0.15;
+  const bossHpScale = Math.max(0.55, 1 - artScythe * 0.03);
+
+  // 3) 3 槽装备加成（第 5 步实装掉落，此处兼容数据结构）
+  const gearAllDmg = equip.weapon?.allDmgMult ?? 1;
+  const gearTapDmg = equip.weapon?.tapDmgMult ?? 1;
+  const gearHeroDps = equip.head?.heroDpsMult ?? 1;
+  const gearGold = equip.charm?.allGoldMult ?? 1;
+  const gearCritChance = equip.charm?.critChanceAdd ?? 0;
+
+  // 4) 9 节点天赋树加成（第 6 步实装加点）
+  const sharpLv = talents.sharp_edge ?? 0;
+  const wildInkLv = talents.wild_ink ?? 0;
+  const heavenPunishLv = talents.heaven_punish ?? 0;
+  const comradesLv = talents.comrades ?? 0;
+  const wealthLv = talents.wealth_gather ?? 0;
+  const auspiciousLv = talents.auspicious_qi ?? 0;
+
+  const talentTapDmg = 1 + sharpLv * 0.4;
+  const talentHeroDps = 1 + comradesLv * 0.4;
+  const talentGold = 1 + wealthLv * 0.4;
+  const feverDuration = (feverCfg.duration_seconds ?? 8) + (wildInkLv > 0 ? 4 : 0);
+  const feverTapMult = wildInkLv > 0 ? 3.0 : (feverCfg.tap_damage_mult ?? 2.0);
+  const specialRateBoost = auspiciousLv > 0 ? 1.5 : 1.0;
+
+  // 5) 主动技能实时 Buff（支持手动施放、等级成长与祥瑞精灵免费触发）
+  const skillLevelMult = (id) => getSkillEffectMult(Math.max(1, skills[id]?.level ?? 1));
+  const fireSwordActive = (skills.fire_sword?.activeRemaining ?? 0) > 0;
+  const warCryActive = (skills.war_cry?.activeRemaining ?? 0) > 0;
+  const midasActive = (skills.hand_of_midas?.activeRemaining ?? 0) > 0;
+  const deadlyActive = (skills.deadly_strike?.activeRemaining ?? 0) > 0;
+
+  const skillTapMult = fireSwordActive ? 5 * skillLevelMult('fire_sword') : 1;
+  const skillHeroDpsMult = warCryActive ? 3 * skillLevelMult('war_cry') : 1;
+  const skillHeroSpeedMult = warCryActive ? 2 : 1;
+  const skillGoldMult = midasActive ? 4 * skillLevelMult('hand_of_midas') : 1;
+  const deadlyCritChance = deadlyActive ? Math.min(0.75, 0.25 * skillLevelMult('deadly_strike')) : 0;
+  const heavenlyStrikeMult = 40 * skillLevelMult('heavenly_strike');
+  const shadowCloneMult = skillLevelMult('shadow_clone');
+  const midasTapGoldRatio = 0.25 * skillLevelMult('hand_of_midas');
+
+  // 汇总 7 大乘区（BigNumber）
+  const M_hero_all = BigNumber.from(heroAllDmg);
+  const M_artifact_all = BigNumber.from(artAllDmg);
+  const M_gear_all = BigNumber.from(gearAllDmg);
+
+  const allDmg = M_hero_all.mul(M_artifact_all).mul(M_gear_all);
+  const tapDmgMult = BigNumber.from(heroTapDmg).mul(artTapDmg).mul(gearTapDmg).mul(talentTapDmg);
+  const heroDpsMult = allDmg.mul(heroDpsBonus).mul(artHeroDps).mul(gearHeroDps).mul(talentHeroDps).mul(skillHeroDpsMult);
+  const allGoldMult = BigNumber.from(heroGold).mul(artGoldMult).mul(gearGold).mul(talentGold).mul(skillGoldMult);
+  const chestersonGoldMult = (1 + artCompass * 0.25) * heroChestersonGold;
+
+  const baseCritChance = 0.1 + heroCritChance + gearCritChance;
+  const critChance = Math.min(0.95, baseCritChance + (state?.fever?.active ? (feverCfg.crit_chance_bonus ?? 0.3) : 0));
+  const critDmgMult = (3.0 + heroCritDmgAdd) * artCritDmg;
+
+  return {
+    // 独立乘区明细（便于调试与展示）
+    buckets: {
+      M_hero: M_hero_all,
+      M_artifact: M_artifact_all,
+      M_gear: M_gear_all,
+      M_talent_tap: BigNumber.from(talentTapDmg),
+      M_skill_tap: BigNumber.from(skillTapMult),
+      M_fever: BigNumber.from(state?.fever?.active ? feverTapMult : 1),
+    },
+    allDmg,
+    tapDmgMult,
+    heroDpsMult,
+    skillHeroSpeedMult,
+    skillTapMult,
+    heavenlyStrikeMult,
+    shadowCloneMult,
+    midasTapGoldRatio,
+    bossDmgMult: BigNumber.from(heroBossDmg),
+    allGoldMult,
+    chestersonGoldMult,
+    critChance,
+    critDmgMult,
+    deadlyCritChance,
+    tapInheritRatio,
+    feverTapMult,
+    feverDuration,
+    splashMaxCount: 2 + artHammer,
+    canSplashThroughBoss: heavenPunishLv > 0,
+    chestersonRate: Math.min(0.65, ((spCfg.chesterson_rate ?? 0.08) + artCompass * 0.015) * specialRateBoost),
+    portarRate: Math.min(0.3, (spCfg.portar_rate ?? 0.03) + artPortal * 0.008),
+    manniManaRate: spCfg.manni_mana_rate ?? 0.05,
+    manniManaRestore: spCfg.manni_mana_restore ?? 20,
+    portarStageSkip: spCfg.portar_stage_skip ?? 5,
+    fairyGoldMult: 25,
+    fairyRateBoost: specialRateBoost,
+    bossHpScale,
+    relicMult,
+    skillDurationMult,
+    skillCdReduce: Math.min(0.4, skillCdReduce),
+    manaMax: (balance.base_mana_max ?? 100) + manaMaxBonus,
+    manaRegen: (balance.base_mana_regen_per_sec ?? 2.0) * manaRegenMult,
+  };
+}
+
+/**
+ * 怪物血量公式：
+ * - HP_normal(s) = floor(10 * 1.48^(s - 1))
+ * - HP_boss(s) = HP_normal(s) * (s % 5 === 0 ? 10 : 6) * bossHpScale
+ */
+export function getMonsterHp(stage, isBoss = false, isMajorBoss = false, balance = null, bossHpScale = 1) {
+  const hpBase = balance?.hp_base ?? 10;
+  const hpGrowth = balance?.hp_growth ?? 1.48;
+  const normalBossMult = balance?.normal_boss_hp_mult ?? 6;
+  const majorBossMult = balance?.major_boss_hp_mult ?? 10;
+
+  let hp = BigNumber.from(hpBase).mul(BigNumber.from(hpGrowth).pow(Math.max(0, stage - 1))).floor();
+  if (isBoss) {
+    const bossMult = isMajorBoss ? majorBossMult : normalBossMult;
+    hp = hp.mul(bossMult * bossHpScale).floor();
+  }
+  return hp.lt(1) ? BigNumber.ONE : hp;
+}
+
+/**
+ * 金币掉落公式：
+ * - Gold_normal(s) = ceil(2 * 1.42^(s - 1))
+ * - Boss: ×8；宝箱妖: ×10 * chestersonGoldMult；祥瑞精灵: ×25
+ */
+export function getMonsterGold(stage, monsterType = 'normal', mults = null, balance = null) {
+  const goldBase = balance?.gold_base ?? 2;
+  const goldGrowth = balance?.gold_growth ?? 1.42;
+  const bossGoldMult = balance?.boss_gold_mult ?? 8;
+
+  let gold = BigNumber.from(goldBase).mul(BigNumber.from(goldGrowth).pow(Math.max(0, stage - 1))).ceil();
+
+  if (monsterType === 'boss' || monsterType === 'major_boss') {
+    gold = gold.mul(bossGoldMult);
+  } else if (monsterType === 'chesterson') {
+    const cMult = balance?.special_spawns?.chesterson_gold_mult ?? 10;
+    gold = gold.mul(cMult).mul(mults?.chestersonGoldMult ?? 1);
+  } else if (monsterType === 'fairy') {
+    gold = gold.mul(mults?.fairyGoldMult ?? 25);
+  }
+
+  if (mults?.allGoldMult) {
+    gold = gold.mul(mults.allGoldMult);
+  }
+  return gold.ceil();
+}
+
+/**
+ * 计算单次点击最终伤害：
+ * BaseDmg = TapDmg(L) + DPS_heroes * alpha_inherit
+ * TotalDmg = BaseDmg * M_hero * M_artifact * M_gear * M_talent * M_skill * M_fever * M_crit
+ */
+export function computeTapDamage(state, data = {}, config = null, options = {}) {
+  const rng = options.rng ?? Math.random;
+  const skillOverrideMult = options.skillMult ?? 1;
+  const mults = options.mults ?? computeMultipliers(state, data, config);
+
+  const heroTotalDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], mults.heroDpsMult);
+  const baseTap = getSwordmasterTapDamage(state.swordmasterLevel);
+  const baseDmg = baseTap.add(heroTotalDps.mul(mults.tapInheritRatio));
+
+  let dmg = baseDmg
+    .mul(mults.allDmg)
+    .mul(mults.tapDmgMult)
+    .mul(mults.skillTapMult)
+    .mul(skillOverrideMult);
+
+  if (state?.isBoss) {
+    dmg = dmg.mul(mults.bossDmgMult);
+  }
+  if (state?.fever?.active) {
+    dmg = dmg.mul(mults.feverTapMult);
+  }
+
+  const isCrit = options.forceCrit ?? (rng() < mults.critChance);
+  let isDeadlyCrit = false;
+  if (isCrit) {
+    dmg = dmg.mul(mults.critDmgMult);
+    if (mults.deadlyCritChance > 0 && rng() < mults.deadlyCritChance) {
+      isDeadlyCrit = true;
+      dmg = dmg.mul(mults.critDmgMult);
+    }
+  }
+
+  return {
+    damage: dmg,
+    isCrit,
+    isDeadlyCrit,
+    mults,
+  };
+}
+
+export function computePetFlufferDamage(state, data = {}, config = null, mults = null) {
+  const m = mults ?? computeMultipliers(state, data, config);
+  const tapRes = computeTapDamage(state, data, config, { mults: m, forceCrit: false });
+  let heroDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], m.heroDpsMult).mul(m.skillHeroSpeedMult);
+  if (state?.isBoss) {
+    heroDps = heroDps.mul(m.bossDmgMult);
+  }
+  const dmgMult = config?.balance?.pet_fluffer?.damage_mult ?? 12;
+  return tapRes.damage.add(heroDps).mul(dmgMult);
+}
+
+export function getNextArtifactCost(ownedCount) {
+  const n = Math.max(0, Math.floor(ownedCount));
+  return BigNumber.from(1.35).pow(n).mul(3).ceil();
+}
+
+export function getArtifactUpgradeCost(artifactConfig, currentLevel = 1, buyMode = 'x1', currentRelics = BigNumber.ZERO) {
+  const maxLv = artifactConfig?.max_level ?? null;
+  const lv = Math.max(1, Math.floor(currentLevel));
+  if (maxLv !== null && lv >= maxLv) {
+    return { levels: 0, cost: BigNumber.ZERO, canAfford: false, isMaxed: true };
+  }
+  const base = BigNumber.from(maxLv ? 2 : 1);
+  const growth = 1.25;
+  const raw = computeGeometricBulkCost(base, growth, lv, buyMode, currentRelics);
+  if (maxLv !== null && lv + raw.levels > maxLv) {
+    const capLevels = maxLv - lv;
+    const capped = computeGeometricBulkCost(base, growth, lv, `fixed:${capLevels}`, currentRelics);
+    return { ...capped, isMaxed: false };
+  }
+  return { ...raw, isMaxed: false };
+}
+
+export function getPrestigeRelics(stage, unlockStage = 15, relicMult = 1) {
+  if (stage < unlockStage) return BigNumber.ZERO;
+  return BigNumber.from((stage - 10) / 5).pow(1.85).mul(relicMult).floor();
+}
+
+export function getShrinkEarthRatio(shrinkLevel = 0) {
+  const lv = Math.max(0, Math.floor(shrinkLevel));
+  if (lv === 0) return 0;
+  if (lv === 1) return 0.3;
+  if (lv === 2) return 0.4;
+  return 0.5;
+}
+
+export function getPrestigeStartStage(highestStage, shrinkLevel = 0) {
+  const maxSt = Math.max(1, Math.floor(highestStage));
+  const ratio = getShrinkEarthRatio(shrinkLevel);
+  if (ratio <= 0 || maxSt <= 1) return 1;
+  return Math.max(1, Math.min(maxSt - 1, Math.floor(maxSt * ratio)));
+}
+
+/**
+ * 8 小时上限离线挂机收益（受「卧游」天赋 ×2 加成）
+ */
+export function computeOfflineRewards(state, offlineSeconds, data = {}, config = null) {
+  if (!Number.isFinite(offlineSeconds) || offlineSeconds < 60) return null;
+  const maxHours = config?.balance?.offline_max_hours ?? 8;
+  const maxSec = maxHours * 3600;
+  const wasCapped = offlineSeconds > maxSec;
+  const cappedSeconds = Math.min(offlineSeconds, maxSec);
+
+  const mults = computeMultipliers(state, data, config);
+  const heroesCfg = data.heroes ?? config?.heroes ?? [];
+  const dreamMult = (state.talents?.dream_journey ?? 0) > 0 ? 2 : 1;
+  const heroDps = getHeroTotalDps(state, heroesCfg, mults.heroDpsMult).mul(dreamMult);
+  if (heroDps.lte(0)) return null;
+
+  const balance = config?.balance ?? {};
+  const monstersPerStage = balance.monsters_per_stage ?? 5;
+  let simStage = Math.max(1, state.stage);
+  const highestCap = Math.max(simStage, state.highestStage);
+  let remainingSec = cappedSeconds;
+  let goldEarned = BigNumber.ZERO;
+  let stagesPushed = 0;
+
+  // 若处于低于历史最高层，则模拟离线推关直到追平历史最高层或耗尽时间
+  while (simStage < highestCap && remainingSec > 0 && stagesPushed < 400) {
+    const mHp = getMonsterHp(simStage, false, false, balance, 1);
+    const bHp = getMonsterHp(simStage, true, simStage % 5 === 0, balance, mults.bossHpScale);
+    const totalHp = mHp.mul(monstersPerStage).add(bHp);
+    const secToClear = totalHp.div(heroDps).toNumber();
+    if (!Number.isFinite(secToClear) || secToClear > remainingSec || secToClear <= 0) {
+      break;
+    }
+    const effectiveSec = Math.max(1.5, secToClear);
+    if (effectiveSec > remainingSec) break;
+    remainingSec -= effectiveSec;
+    const gNormal = getMonsterGold(simStage, 'normal', mults, balance);
+    const gBoss = getMonsterGold(simStage, 'boss', mults, balance);
+    goldEarned = goldEarned.add(gNormal.mul(monstersPerStage)).add(gBoss);
+    simStage += 1;
+    stagesPushed += 1;
+  }
+
+  // 剩余时间按当前层普通小怪挂机刷金
+  if (remainingSec > 0) {
+    const mHp = getMonsterHp(simStage, false, false, balance, 1);
+    const gNormal = getMonsterGold(simStage, 'normal', mults, balance);
+    const rawKills = heroDps.mul(remainingSec).div(mHp).toNumber();
+    const effectiveKills = Number.isFinite(rawKills) ? Math.min(rawKills, remainingSec * 4) : remainingSec * 4;
+    const farmGold = gNormal.mul(Math.max(1, Math.floor(effectiveKills * 0.75)));
+    goldEarned = goldEarned.add(farmGold);
+  }
+
+  goldEarned = goldEarned.ceil();
+  if (goldEarned.lte(0)) return null;
+
+  return {
+    offlineSeconds,
+    cappedSeconds,
+    wasCapped,
+    dreamMult,
+    goldEarned,
+    stagesPushed,
+    newStage: simStage,
+  };
+}
+
+function computeGeometricBulkCost(baseCost, growth, currentLevel, buyMode, currentGold) {
+  const r = BigNumber.from(growth);
+  const rMinusOne = growth - 1;
+  const firstCost = baseCost.mul(r.pow(currentLevel));
+
+  const sumForCount = (count) => {
+    if (count <= 0) return BigNumber.ZERO;
+    if (count === 1) return firstCost.ceil();
+    return firstCost.mul(r.pow(count).sub(1)).div(rMinusOne).ceil();
+  };
+
+  if (typeof buyMode === 'string' && buyMode.startsWith('fixed:')) {
+    const n = Math.max(1, parseInt(buyMode.slice(6), 10) || 1);
+    const total = sumForCount(n);
+    return { levels: n, cost: total, canAfford: currentGold.gte(total) };
+  }
+
+  if (buyMode === 'x10') {
+    return { levels: 10, cost: sumForCount(10), canAfford: currentGold.gte(sumForCount(10)) };
+  }
+
+  if (buyMode === 'max') {
+    const gold = BigNumber.from(currentGold);
+    if (gold.lt(firstCost.ceil())) {
+      return { levels: 1, cost: firstCost.ceil(), canAfford: false };
+    }
+    const ratio = gold.mul(rMinusOne).div(firstCost).add(1);
+    const approxN = Math.floor((Math.log10(ratio.m) + ratio.e) / Math.log10(growth));
+    let levels = Math.max(1, approxN);
+    while (levels > 1 && sumForCount(levels).gt(gold)) {
+      levels -= 1;
+    }
+    while (sumForCount(levels + 1).lte(gold) && levels < 5000) {
+      levels += 1;
+    }
+    return { levels, cost: sumForCount(levels), canAfford: true };
+  }
+
+  const singleCost = firstCost.ceil();
+  return { levels: 1, cost: singleCost, canAfford: currentGold.gte(singleCost) };
+}
