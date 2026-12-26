@@ -1,0 +1,452 @@
+{
+  "meta": {
+    "title_cn": "狂点巨神录",
+    "title_en": "Tap Mythos",
+    "orientation": "portrait_only",
+    "desktop_preview_frame": {
+      "width": 430,
+      "height": 932
+    },
+    "art_style": "Eastern Ink-Wash Ukiyo-e Detailed Pixel Art",
+    "max_taps_per_second": 25
+  },
+  "palette": {
+    "paper_bg": "#F3E9D2",
+    "paper_card": "#E4D5B7",
+    "ink_outline": "#221D1A",
+    "cinnabar_red": "#C93B2B",
+    "gilded_amber": "#F2B705",
+    "jade_cyan": "#2E8B8B",
+    "abyss_purple": "#6C3B9E"
+  },
+  "layout_vh_ratio": {
+    "top_hud": 0.1,
+    "battle_canvas": 0.44,
+    "skills_and_mana": 0.11,
+    "upgrade_panel": 0.35
+  },
+  "balance": {
+    "monsters_per_stage": 5,
+    "boss_timer_seconds": 30,
+    "hp_base": 10,
+    "hp_growth": 1.48,
+    "normal_boss_hp_mult": 6,
+    "major_boss_hp_mult": 10,
+    "gold_base": 2,
+    "gold_growth": 1.42,
+    "boss_gold_mult": 8,
+    "hero_cost_growth": 1.15,
+    "prestige_unlock_stage": 15,
+    "base_mana_max": 100,
+    "base_mana_regen_per_sec": 2.0,
+    "fever": {
+      "charge_min_tps": 6,
+      "duration_seconds": 8,
+      "crit_chance_bonus": 0.3,
+      "tap_damage_mult": 2.0
+    },
+    "special_spawns": {
+      "chesterson_rate": 0.08,
+      "chesterson_gold_mult": 10,
+      "portar_rate": 0.03,
+      "portar_stage_skip": 5,
+      "manni_mana_rate": 0.05,
+      "manni_mana_restore": 20,
+      "fairy_interval_sec": [
+        60,
+        90
+      ]
+    },
+    "pet_fluffer": {
+      "unlock_stage": 3,
+      "taps_per_trigger": 20,
+      "damage_mult": 12
+    },
+    "offline_max_hours": 8
+  },
+  "skills": [
+    {
+      "id": "heavenly_strike",
+      "name": "天降圣击",
+      "unlock_level": 5,
+      "mana_cost": 15,
+      "duration": 0,
+      "cooldown": 15,
+      "effect": "instant_tap_x40_splash"
+    },
+    {
+      "id": "fire_sword",
+      "name": "烈焰之刃",
+      "unlock_level": 15,
+      "mana_cost": 20,
+      "duration": 20,
+      "cooldown": 40,
+      "effect": "tap_damage_x5"
+    },
+    {
+      "id": "war_cry",
+      "name": "战吼号令",
+      "unlock_level": 25,
+      "mana_cost": 25,
+      "duration": 20,
+      "cooldown": 45,
+      "effect": "hero_speed_x2_dps_x3"
+    },
+    {
+      "id": "hand_of_midas",
+      "name": "点金之手",
+      "unlock_level": 35,
+      "mana_cost": 20,
+      "duration": 20,
+      "cooldown": 50,
+      "effect": "tap_gold_and_drop_x4"
+    },
+    {
+      "id": "deadly_strike",
+      "name": "致命一击",
+      "unlock_level": 50,
+      "mana_cost": 20,
+      "duration": 20,
+      "cooldown": 45,
+      "effect": "deadly_crit_25pct"
+    },
+    {
+      "id": "shadow_clone",
+      "name": "暗影分身",
+      "unlock_level": 70,
+      "mana_cost": 25,
+      "duration": 25,
+      "cooldown": 50,
+      "effect": "auto_tap_8_per_sec"
+    }
+  ],
+  "heroes": [
+    {
+      "id": 1,
+      "name": "游方剑徒",
+      "role": "melee",
+      "base_cost": 6,
+      "base_dps": 1.5,
+      "milestones": {
+        "25": "self_x2",
+        "50": "all_dmg_15pct",
+        "100": "tap_inherit_1pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 2,
+      "name": "神社巫女",
+      "role": "ranged",
+      "base_cost": 100,
+      "base_dps": 16,
+      "milestones": {
+        "25": "self_x2",
+        "50": "crit_chance_2pct",
+        "100": "all_gold_20pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 3,
+      "name": "少林行者",
+      "role": "melee",
+      "base_cost": 1800,
+      "base_dps": 190,
+      "milestones": {
+        "25": "self_x2",
+        "50": "tap_dmg_25pct",
+        "100": "all_dmg_20pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 4,
+      "name": "暗影忍者",
+      "role": "melee",
+      "base_cost": 34000,
+      "base_dps": 2400,
+      "milestones": {
+        "25": "self_x2",
+        "50": "crit_dmg_30pct",
+        "100": "tap_inherit_1_5pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 5,
+      "name": "离火方士",
+      "role": "magic",
+      "base_cost": 650000,
+      "base_dps": 32000,
+      "milestones": {
+        "25": "self_x2",
+        "50": "hero_dps_25pct",
+        "100": "skill_cd_minus_5pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 6,
+      "name": "玄甲武士",
+      "role": "melee",
+      "base_cost": 13000000.0,
+      "base_dps": 450000.0,
+      "milestones": {
+        "25": "self_x2",
+        "50": "boss_dmg_25pct",
+        "100": "all_dmg_25pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 7,
+      "name": "机关炮匠",
+      "role": "ranged",
+      "base_cost": 280000000.0,
+      "base_dps": 6800000.0,
+      "milestones": {
+        "25": "self_x2",
+        "50": "chesterson_gold_40pct",
+        "100": "tap_inherit_2pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 8,
+      "name": "霜雪剑豪",
+      "role": "melee",
+      "base_cost": 6200000000.0,
+      "base_dps": 105000000.0,
+      "milestones": {
+        "25": "self_x2",
+        "50": "crit_chance_3pct",
+        "100": "hero_dps_35pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 9,
+      "name": "阴阳大宗师",
+      "role": "magic",
+      "base_cost": 145000000000.0,
+      "base_dps": 1700000000.0,
+      "milestones": {
+        "25": "self_x2",
+        "50": "mana_max_plus_20",
+        "100": "all_dmg_40pct",
+        "200": "self_x4"
+      }
+    },
+    {
+      "id": 10,
+      "name": "斩神修罗皇",
+      "role": "all",
+      "base_cost": 3600000000000.0,
+      "base_dps": 29000000000.0,
+      "milestones": {
+        "25": "self_x3",
+        "50": "crit_dmg_50pct",
+        "100": "tap_inherit_3pct",
+        "200": "all_dmg_x2"
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "book_of_shadows",
+      "name": "暗影秘典",
+      "category": "economy",
+      "per_level": 0.15,
+      "stat": "relic_mult",
+      "max_level": null
+    },
+    {
+      "id": "greed_cup",
+      "name": "贪婪圣杯",
+      "category": "economy",
+      "per_level": 0.2,
+      "stat": "all_gold_mult",
+      "max_level": null
+    },
+    {
+      "id": "fortune_compass",
+      "name": "招财罗盘",
+      "category": "economy",
+      "per_level": 0.25,
+      "stat": "chesterson_boost",
+      "max_level": 20
+    },
+    {
+      "id": "titan_blade",
+      "name": "泰坦之刃",
+      "category": "damage",
+      "per_level": 0.15,
+      "stat": "all_dmg_mult",
+      "max_level": null
+    },
+    {
+      "id": "berserk_gauntlet",
+      "name": "狂战护手",
+      "category": "damage",
+      "per_level": 0.25,
+      "stat": "tap_dmg_mult",
+      "max_level": null
+    },
+    {
+      "id": "yokai_banner",
+      "name": "百鬼战旗",
+      "category": "damage",
+      "per_level": 0.25,
+      "stat": "hero_dps_mult",
+      "max_level": null
+    },
+    {
+      "id": "dragon_fang",
+      "name": "龙牙吊坠",
+      "category": "damage",
+      "per_level": 0.3,
+      "stat": "crit_dmg_mult",
+      "max_level": null
+    },
+    {
+      "id": "time_hourglass",
+      "name": "时光沙漏",
+      "category": "utility",
+      "per_level": 0.1,
+      "stat": "skill_duration_mult",
+      "max_level": 20
+    },
+    {
+      "id": "spirit_gourd",
+      "name": "聚灵葫芦",
+      "category": "utility",
+      "per_level": 0.15,
+      "stat": "mana_regen_mult",
+      "max_level": 20
+    },
+    {
+      "id": "portal_scroll",
+      "name": "破界卷轴",
+      "category": "utility",
+      "per_level": 0.008,
+      "stat": "portar_rate_add",
+      "max_level": 10
+    },
+    {
+      "id": "reaper_scythe",
+      "name": "无常镰刀",
+      "category": "utility",
+      "per_level": -0.03,
+      "stat": "boss_hp_reduce",
+      "max_level": 15
+    },
+    {
+      "id": "armor_hammer",
+      "name": "破甲重锤",
+      "category": "utility",
+      "per_level": 1,
+      "stat": "splash_count_add",
+      "max_level": 10
+    }
+  ],
+  "talents": {
+    "slash_path": [
+      {
+        "tier": 1,
+        "id": "sharp_edge",
+        "name": "锋刃",
+        "desc": "点击伤害 +40%/级"
+      },
+      {
+        "tier": 2,
+        "id": "wild_ink",
+        "name": "狂墨",
+        "desc": "狂热持续 +4s、倍率提升至 ×3"
+      },
+      {
+        "tier": 3,
+        "id": "heaven_punish",
+        "name": "天诛",
+        "desc": "天降圣击支持跨 Boss 跳关"
+      }
+    ],
+    "legion_path": [
+      {
+        "tier": 1,
+        "id": "comrades",
+        "name": "同袍",
+        "desc": "伙伴总 DPS +40%/级"
+      },
+      {
+        "tier": 2,
+        "id": "fox_spirit",
+        "name": "灵狐附体",
+        "desc": "灵兽毛毛每秒自动点击 3 次"
+      },
+      {
+        "tier": 3,
+        "id": "dream_journey",
+        "name": "卧游",
+        "desc": "离线收益与离线推关效率 ×2"
+      }
+    ],
+    "fortune_path": [
+      {
+        "tier": 1,
+        "id": "wealth_gather",
+        "name": "聚财",
+        "desc": "全金币倍率 +40%/级"
+      },
+      {
+        "tier": 2,
+        "id": "auspicious_qi",
+        "name": "瑞气",
+        "desc": "祥瑞精灵与宝箱妖刷新率 +50%"
+      },
+      {
+        "tier": 3,
+        "id": "shrink_earth",
+        "name": "缩地",
+        "desc": "转生初始跳层（历史最高层的 30%～50%）"
+      }
+    ]
+  },
+  "stage_themes": [
+    {
+      "index": 1,
+      "stages": "1-10",
+      "name": "烟雨松林",
+      "palette_hint": "青墨松绿",
+      "boss_name": "木甲阿修罗"
+    },
+    {
+      "index": 2,
+      "stages": "11-20",
+      "name": "浮世狂澜",
+      "palette_hint": "靛蓝海浪",
+      "boss_name": "怒涛修罗王"
+    },
+    {
+      "index": 3,
+      "stages": "21-30",
+      "name": "赤焰魔山",
+      "palette_hint": "朱红熔岩",
+      "boss_name": "炼狱四臂修罗"
+    },
+    {
+      "index": 4,
+      "stages": "31-40",
+      "name": "寒雪鸟居",
+      "palette_hint": "素白霜青",
+      "boss_name": "霜魄魔神"
+    },
+    {
+      "index": 5,
+      "stages": "41-50",
+      "name": "墨渊天宫",
+      "palette_hint": "紫金玄墨",
+      "boss_name": "混沌古神"
+    }
+  ]
+}
