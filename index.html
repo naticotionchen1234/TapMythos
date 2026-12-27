@@ -3,16 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="《狂点巨神录》（Tap Mythos）—— HD-2D 像素神域风手机竖屏点击放置动作 RPG">
+  <meta name="description" content="《狂点巨神录》（Tap Mythos）—— v3.0 波普拼贴动效风（Persona 5 × Metaphor）手机竖屏点击放置动作 RPG">
   <title>狂点巨神录 · Tap Mythos</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23C93B2B' stroke='%23221D1A' stroke-width='3'/%3E%3Ctext x='16' y='23' font-size='18' font-weight='bold' text-anchor='middle' fill='%23F3E9D2' font-family='serif'%3E%E7%8B%82%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230D0D10'/%3E%3Cpolygon points='0,0 32,0 32,12 0,24' fill='%23E60023'/%3E%3Cpolygon points='2,28 28,2 30,4 4,30' fill='%23FFD000'/%3E%3Cpolygon points='4,28 27,5 28,6 5,29' fill='%23FFFFFF'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles/mobile.css">
 </head>
 <body>
   <main id="app-frame" aria-label="狂点巨神录游戏画面">
     <h1 class="sr-only">狂点巨神录 Tap Mythos</h1>
 
-    <!-- 1. 顶部卷轴 HUD 区 (10%) -->
+    <!-- 启动闪屏（资源加载完成自动退场） -->
+    <div id="boot-splash" class="boot-splash" aria-hidden="true">
+      <div class="boot-splash-slash"></div>
+      <div class="boot-splash-card">
+        <div class="boot-splash-en">TAP MYTHOS</div>
+        <div class="boot-splash-cn">狂点巨神录</div>
+        <div class="boot-splash-ver">v3.0 · 波普神域版</div>
+        <div class="boot-splash-bar"><span></span></div>
+      </div>
+    </div>
+
+    <!-- 1. 顶部波普斜切 HUD 区 (10%) -->
     <header id="top-hud">
       <div class="hud-stage-scroll">
         <div class="stage-scroll-rod stage-scroll-rod-top" aria-hidden="true"></div>
@@ -71,6 +82,13 @@
           <div class="fairy-popup-desc" id="fairy-popup-desc">获得大额金币！</div>
         </div>
       </div>
+      <div id="p5-cutin-strip" class="p5-cutin-strip hidden" aria-hidden="true">
+        <img id="p5-cutin-img" class="p5-cutin-img" src="./assets/icons/hero_swordmaster.png" alt="">
+        <div class="p5-cutin-copy">
+          <div id="p5-cutin-title" class="p5-cutin-title">CUT-IN</div>
+          <div id="p5-cutin-sub" class="p5-cutin-sub"></div>
+        </div>
+      </div>
       <div class="fever-bar-wrap" aria-label="狂热连击条">
         <div class="fever-label-row">
           <span class="fever-title">狂热连击条 (FEVER)</span>
@@ -118,7 +136,7 @@
     <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-scroll">
         <div class="modal-header">
-          <h2 id="settings-title" class="modal-title">画卷设置</h2>
+          <h2 id="settings-title" class="modal-title">系统设置 // SYSTEM</h2>
           <button type="button" id="btn-close-settings" class="btn-modal-close" aria-label="关闭设置">×</button>
         </div>
         <div class="modal-body">
@@ -167,8 +185,8 @@
           </div>
         </div>
         <div class="modal-footer-seal">
-          <span class="seal-stamp">狂点巨神</span>
-          <span class="build-tag">v2.0 · HD-2D 像素神域版</span>
+          <span class="seal-stamp">TAP MYTHOS</span>
+          <span class="build-tag">v3.0 · 波普神域版</span>
         </div>
       </div>
     </div>

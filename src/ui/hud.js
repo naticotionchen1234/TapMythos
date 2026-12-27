@@ -83,14 +83,41 @@ export class HUDController {
       offlineModalBody: document.getElementById('offline-modal-body'),
       btnCloseOffline: document.getElementById('btn-close-offline'),
       btnOfflineClaim: document.getElementById('btn-offline-claim'),
+      p5Cutin: document.getElementById('p5-cutin-strip'),
+      p5CutinImg: document.getElementById('p5-cutin-img'),
+      p5CutinTitle: document.getElementById('p5-cutin-title'),
+      p5CutinSub: document.getElementById('p5-cutin-sub'),
     };
     this.resetConfirmTimer = null;
     this.resetArmed = false;
+    this.cutinTimer = null;
 
     this.initStaticIcons();
     this.renderSkillButtons();
     this.bindEvents();
     this.render(this.store.getState());
+  }
+
+  triggerCutIn(title, subtitle = '', iconKey = 'swordmaster', tone = 'crimson', durationMs = 850) {
+    if (!this.el.p5Cutin) return;
+    if (this.el.p5CutinImg) {
+      this.el.p5CutinImg.src = getPixelIcon(iconKey);
+      this.el.p5CutinImg.alt = title;
+    }
+    if (this.el.p5CutinTitle) this.el.p5CutinTitle.textContent = title;
+    if (this.el.p5CutinSub) {
+      this.el.p5CutinSub.textContent = subtitle;
+      this.el.p5CutinSub.classList.toggle('hidden', !subtitle);
+    }
+    this.el.p5Cutin.className = `p5-cutin-strip tone-${tone}`;
+    // 重新触发入场动画
+    void this.el.p5Cutin.offsetWidth;
+    this.el.p5Cutin.classList.add('is-active');
+    if (this.cutinTimer) clearTimeout(this.cutinTimer);
+    this.cutinTimer = setTimeout(() => {
+      this.el.p5Cutin?.classList.remove('is-active');
+      this.el.p5Cutin?.classList.add('hidden');
+    }, durationMs);
   }
 
   initStaticIcons() {
@@ -290,7 +317,8 @@ export class HUDController {
 
     this.el.offlineModalBody.innerHTML = `
       <div class="offline-hero-box">
-        <div style="font-size:11px;font-weight:800;color:#F5ECD8">离线时长：${durText} ${capNote}</div>
+        <div class="modal-eyebrow eyebrow-gold">WELCOME BACK!</div>
+        <div style="font-size:11.5px;font-weight:800;color:#FFFFFF">离线时长：${durText} ${capNote}</div>
         <div class="offline-gold-num">+${formatBigNumber(reward.goldEarned, fmt)} 金币</div>
         ${dreamTag}
       </div>
@@ -312,12 +340,13 @@ export class HUDController {
       : '空槽直接穿戴 ▲';
 
     this.el.equipModalBody.innerHTML = `
+      <div class="modal-eyebrow-wrap"><span class="modal-eyebrow eyebrow-crimson">NEW LOOT!</span></div>
       <div class="equip-compare-box is-new">
         <img class="equip-compare-icon" src="${iconUrl}" alt="${dropItem.name}">
         <div class="equip-compare-info">
           <div class="equip-compare-title"><span class="item-tag tag-rarity-${dropItem.rarity}">${dropItem.rarityLabel}</span> ${dropItem.name} (新战利品)</div>
           <div class="equip-compare-sub">${dropItem.summaryText}</div>
-          <div class="equip-compare-sub" style="color:#FF9A62">${diffText} · 分解得 ${dropItem.salvageRelics} 圣物</div>
+          <div class="equip-compare-sub" style="color:#FFD000">${diffText} · 分解得 ${dropItem.salvageRelics} 圣物</div>
         </div>
       </div>
       <div class="equip-compare-box">
@@ -340,9 +369,10 @@ export class HUDController {
     const canConfirm = relicsGainBN.gt(0);
     this.el.prestigeModalBody.innerHTML = `
       <div class="prestige-relic-hero">
-        <div style="font-size:11px;opacity:0.9">本次转生可结算圣物</div>
+        <div class="modal-eyebrow eyebrow-purple">REINCARNATION</div>
+        <div style="font-size:11px;opacity:0.92">本次转生可结算圣物</div>
         <div class="prestige-relic-num">+${formatBigNumber(relicsGainBN, fmt)}</div>
-        <div style="font-size:10.5px;opacity:0.88">当前第 ${currentStage} 关 · 历史最高第 ${highestStage} 关</div>
+        <div style="font-size:10.5px;opacity:0.9">当前第 ${currentStage} 关 · 历史最高第 ${highestStage} 关</div>
       </div>
       <div class="prestige-info-list">
         <div class="prestige-info-item is-reset">将会重置：关卡（回至第 ${startStage} 关）、金币、剑圣、伙伴与技能等级</div>

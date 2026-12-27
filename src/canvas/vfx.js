@@ -703,10 +703,10 @@ export class VFXManager {
     if (this.eventBanners.length === 0) return;
 
     const toneMap = {
-      gold: { bg: 'rgba(34, 29, 26, 0.88)', border: '#F2B705', title: '#FFE478', sub: '#F3E9D2' },
-      crimson: { bg: 'rgba(84, 22, 16, 0.90)', border: '#F2B705', title: '#FFE478', sub: '#FCE1E6' },
-      purple: { bg: 'rgba(56, 26, 84, 0.90)', border: '#D7B2FF', title: '#F3E9D2', sub: '#E6D4FF' },
-      cyan: { bg: 'rgba(20, 62, 62, 0.90)', border: '#5BC2BE', title: '#E7FAF8', sub: '#F3E9D2' },
+      gold: { bg: '#0D0D10', border: '#FFD000', shadow: '#E60023', title: '#FFD000', sub: '#FFFFFF' },
+      crimson: { bg: '#E60023', border: '#FFD000', shadow: '#0D0D10', title: '#FFFFFF', sub: '#FFD000' },
+      purple: { bg: '#201036', border: '#9B4DFF', shadow: '#E60023', title: '#FFD000', sub: '#FFFFFF' },
+      cyan: { bg: '#0D0D10', border: '#00E5FF', shadow: '#E60023', title: '#00E5FF', sub: '#FFFFFF' },
     };
 
     ctx.save();
@@ -724,26 +724,35 @@ export class VFXManager {
       const style = toneMap[b.tone] ?? toneMap.gold;
 
       const cx = cssWidth * 0.5;
-      const cy = cssHeight * 0.17 + i * 38 - rise;
-      const boxW = Math.min(cssWidth - 28, Math.max(150, b.title.length * 14 + 34));
-      const boxH = b.subtitle ? 36 : 26;
+      const cy = cssHeight * 0.16 + i * 42 - rise;
+      const boxW = Math.min(cssWidth - 32, Math.max(166, b.title.length * 14 + 40));
+      const boxH = b.subtitle ? 38 : 28;
 
+      ctx.save();
       ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+      ctx.transform(1, 0, -0.18, 1, 0, 0);
+
+      // 硬偏移波普投影
+      ctx.fillStyle = style.shadow;
+      ctx.fillRect(-boxW * 0.5 + 4, -boxH * 0.5 + 4, boxW, boxH);
+
       ctx.fillStyle = style.bg;
       ctx.strokeStyle = style.border;
-      ctx.lineWidth = 2;
-      ctx.fillRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
-      ctx.strokeRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
+      ctx.lineWidth = 2.4;
+      ctx.fillRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
+      ctx.strokeRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
 
-      ctx.font = '900 13px "Songti SC", "Microsoft YaHei", serif';
+      ctx.font = 'italic 900 13px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillStyle = style.title;
-      ctx.fillText(b.title, cx, b.subtitle ? cy - 6 : cy);
+      ctx.fillText(b.title, 0, b.subtitle ? -6 : 0);
 
       if (b.subtitle) {
-        ctx.font = '700 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.font = 'italic 800 10px "PingFang SC", "Microsoft YaHei", sans-serif';
         ctx.fillStyle = style.sub;
-        ctx.fillText(b.subtitle, cx, cy + 9);
+        ctx.fillText(b.subtitle, 0, 10);
       }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -848,25 +857,45 @@ export class VFXManager {
       ctx.restore();
     }
 
-    // 2. 提取原画水墨飞溅贴花
-    const splashImg = getBattleSprite('ink_splash');
-    if (splashImg) {
-      for (const st of this.inkStamps) {
-        const p = st.age / st.life;
-        const alpha = (1 - p) * 0.84;
-        const sc = st.scale * (0.78 + p * 0.36);
-        const dw = (splashImg.naturalWidth || splashImg.width) * sc;
-        const dh = (splashImg.naturalHeight || splashImg.height) * sc;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(st.x, st.y);
-        ctx.scale(st.flip, 1);
-        ctx.drawImage(splashImg, -dw / 2, -dh / 2, dw, dh);
-        ctx.restore();
+    // 2. 程序化波普红黑墨爆与漫画碎刃（避免使用包含人物插画的 ink_splash.png）
+    for (const st of this.inkStamps) {
+      const p = st.age / st.life;
+      const alpha = (1 - p * p) * 0.88;
+      const sc = st.scale * (0.65 + p * 0.55);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(st.x, st.y);
+      ctx.scale(st.flip * sc, sc);
+
+      ctx.beginPath();
+      const rays = 10;
+      for (let i = 0; i < rays * 2; i++) {
+        const a = (Math.PI * 2 * i) / (rays * 2);
+        const r = i % 2 === 0 ? (28 + (i % 4) * 5) : 10;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.72);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.72);
       }
+      ctx.closePath();
+      ctx.fillStyle = '#0D0D10';
+      ctx.fill();
+      ctx.strokeStyle = '#E60023';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + 0.25;
+        const r = i % 2 === 0 ? 18 : 7;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.7);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.7);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#E60023';
+      ctx.fill();
+      ctx.restore();
     }
 
-    // 3. 书法毛笔锥形水墨+金芒刀光弧（支持烈焰/致命/暗影/圣击配色）
+    // 3. 波普斜切高对比刀光弧（红/曜黑/纯白/电金/电青/虚空紫）
     for (const s of this.slashes) {
       const p = s.age / s.life;
       const alpha = 1 - p * p;
@@ -874,24 +903,24 @@ export class VFXManager {
       const startAngle = s.angle - s.sweep * 0.5;
       const endAngle = startAngle + sweepNow * s.dir;
 
-      let outerCol = 'rgba(255, 110, 62, 0.42)';
-      let midCol = s.isCrit ? '#FF4A2E' : (s.isFever ? '#FFBE3B' : '#FF7244');
-      let coreCol = s.isCrit || s.isFever ? '#FFF2B2' : '#FFF7E6';
+      let outerCol = 'rgba(230, 0, 35, 0.55)';
+      let midCol = s.isCrit ? '#FFD000' : (s.isFever ? '#FFD000' : '#E60023');
+      let coreCol = s.isCrit || s.isFever ? '#FFFFFF' : '#FFD000';
       if (s.style === 'fire') {
-        outerCol = 'rgba(255, 92, 28, 0.55)';
-        midCol = '#FF5522';
-        coreCol = '#FFF4B8';
+        outerCol = 'rgba(230, 0, 35, 0.65)';
+        midCol = '#FF3D00';
+        coreCol = '#FFD000';
       } else if (s.style === 'deadly') {
-        outerCol = 'rgba(255, 200, 64, 0.58)';
-        midCol = '#FFCB32';
+        outerCol = 'rgba(255, 208, 0, 0.68)';
+        midCol = '#E60023';
         coreCol = '#FFFFFF';
       } else if (s.style === 'shadow') {
-        outerCol = 'rgba(148, 72, 232, 0.55)';
-        midCol = '#A65EFF';
-        coreCol = '#F3E3FF';
+        outerCol = 'rgba(155, 77, 255, 0.62)';
+        midCol = '#9B4DFF';
+        coreCol = '#FFFFFF';
       } else if (s.style === 'heavenly') {
-        outerCol = 'rgba(255, 212, 82, 0.65)';
-        midCol = '#FFCC38';
+        outerCol = 'rgba(255, 208, 0, 0.75)';
+        midCol = '#FFD000';
         coreCol = '#FFFFFF';
       }
 
@@ -899,18 +928,17 @@ export class VFXManager {
       ctx.globalAlpha = alpha;
       ctx.translate(s.x, s.y);
 
-      // HD-2D 柔光泛晕（Additive bloom）
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = alpha * 0.62;
-      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 1.48, outerCol);
+      ctx.globalAlpha = alpha * 0.6;
+      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 1.45, outerCol);
       ctx.restore();
 
-      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 0.86, 'rgba(30, 14, 12, 0.65)');
-      this.drawTaperedCrescent(ctx, s.radius - 0.5, startAngle, endAngle, s.thickness * 0.62, midCol);
+      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 0.92, '#0D0D10');
+      this.drawTaperedCrescent(ctx, s.radius - 0.5, startAngle, endAngle, s.thickness * 0.6, midCol);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      this.drawTaperedCrescent(ctx, s.radius - 1, startAngle, endAngle, Math.max(2.2, s.thickness * 0.34), coreCol);
+      this.drawTaperedCrescent(ctx, s.radius - 1, startAngle, endAngle, Math.max(2.4, s.thickness * 0.34), coreCol);
       ctx.restore();
 
       if (s.style === 'deadly') {
@@ -918,7 +946,7 @@ export class VFXManager {
         const ay = Math.sin(startAngle) * s.radius;
         const bx = Math.cos(endAngle) * s.radius;
         const by = Math.sin(endAngle) * s.radius;
-        this.drawLightningArc(ctx, ax, ay, bx, by, '#F2B705', '#FFFFFF', 4, 7);
+        this.drawLightningArc(ctx, ax, ay, bx, by, '#FFD000', '#FFFFFF', 4, 7);
       }
 
       ctx.restore();
@@ -1064,11 +1092,11 @@ export class VFXManager {
     if (this.critFlashTime <= 0) return;
     const p = this.critFlashTime / this.critFlashDuration;
     ctx.save();
-    ctx.globalAlpha = p * 0.55;
-    ctx.strokeStyle = '#C93B2B';
+    ctx.globalAlpha = p * 0.65;
+    ctx.strokeStyle = '#E60023';
     ctx.lineWidth = Math.round(18 * dpr);
     ctx.strokeRect(0, 0, w, h);
-    ctx.strokeStyle = '#FFE478';
+    ctx.strokeStyle = '#FFD000';
     ctx.lineWidth = Math.round(4 * dpr);
     ctx.strokeRect(2 * dpr, 2 * dpr, w - 4 * dpr, h - 4 * dpr);
     ctx.restore();
@@ -1109,28 +1137,37 @@ export class VFXManager {
       const y = t.ny * cssHeight - easeOut * (t.isCrit ? 58 : 38);
       const alpha = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
 
-      const baseSize = (t.isCrit ? 24 : 16) * (t.sizeMult ?? 1);
-      const popScale = p < 0.14 ? 0.72 + (p / 0.14) * (t.isCrit ? 0.52 : 0.32) : (t.isCrit ? 1.04 : 1.0);
+      const baseSize = (t.isCrit ? 26 : 17) * (t.sizeMult ?? 1);
+      const popScale = p < 0.14 ? 0.7 + (p / 0.14) * (t.isCrit ? 0.56 : 0.34) : (t.isCrit ? 1.04 : 1.0);
       const fontSize = Math.round(baseSize * popScale);
 
+      ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${fontSize}px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif`;
+      ctx.translate(x, y);
+      ctx.transform(1, 0, -0.18, 1, 0, 0);
+      ctx.font = `italic 900 ${fontSize}px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif`;
       ctx.lineJoin = 'round';
-      ctx.lineWidth = t.isCrit ? 4.8 : 3.5;
-      ctx.strokeStyle = '#221D1A';
-      ctx.strokeText(t.text, x, y);
 
-      ctx.fillStyle = t.color || (t.isCrit ? '#C93B2B' : (t.isFever ? '#FFE478' : '#F3E9D2'));
-      ctx.fillText(t.text, x, y);
+      if (t.isCrit) {
+        ctx.fillStyle = '#E60023';
+        ctx.fillText(t.text, 3, 3);
+      }
+      ctx.lineWidth = t.isCrit ? 5.2 : 3.8;
+      ctx.strokeStyle = '#0D0D10';
+      ctx.strokeText(t.text, 0, 0);
+
+      ctx.fillStyle = t.color || (t.isCrit ? '#FFD000' : (t.isFever ? '#FFD000' : '#FFFFFF'));
+      ctx.fillText(t.text, 0, 0);
 
       if (t.tag) {
-        ctx.font = '900 10.5px "Songti SC", "Microsoft YaHei", serif';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#221D1A';
-        ctx.strokeText(t.tag, x, y - fontSize * 0.74);
-        ctx.fillStyle = t.color ? '#FFFFFF' : '#FFE478';
-        ctx.fillText(t.tag, x, y - fontSize * 0.74);
+        ctx.font = 'italic 900 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#0D0D10';
+        ctx.strokeText(t.tag, 0, -fontSize * 0.78);
+        ctx.fillStyle = t.color ? '#FFFFFF' : '#E60023';
+        ctx.fillText(t.tag, 0, -fontSize * 0.78);
       }
+      ctx.restore();
     }
 
     ctx.restore();

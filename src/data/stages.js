@@ -14,7 +14,9 @@ export const DEFAULT_STAGE_THEMES = [
     name: '烟雨松林',
     palette_hint: '青墨松绿',
     boss_name: '木甲阿修罗',
+    boss_sprite: 'titan_wood_asura',
     monster_names: ['青林小鬼', '苔石妖仆', '竹影山精', '松烟邪灵'],
+    monster_sprites: ['mob_c1_pine_goblin', 'asura_titan', 'mob_c1_bamboo_spirit', 'minion'],
     sky_top: '#EFE4CA',
     sky_bottom: '#DCE2D6',
     far_mountain: '#A7B5AA',
@@ -32,7 +34,9 @@ export const DEFAULT_STAGE_THEMES = [
     name: '浮世狂澜',
     palette_hint: '靛蓝海浪',
     boss_name: '怒涛修罗王',
+    boss_sprite: 'titan_storm_asura',
     monster_names: ['海坊主', '潮影鬼', '浮浪蟹妖', '蜃楼灵'],
+    monster_sprites: ['mob_c2_umibozu', 'tengu', 'mob_c2_wave_crab', 'minion'],
     sky_top: '#EFE5D1',
     sky_bottom: '#C9D6DE',
     far_mountain: '#8AA0B2',
@@ -50,7 +54,9 @@ export const DEFAULT_STAGE_THEMES = [
     name: '赤焰魔山',
     palette_hint: '朱红熔岩',
     boss_name: '炼狱四臂修罗',
+    boss_sprite: 'titan_flame_asura',
     monster_names: ['火鬼', '熔岩童子', '焦炭妖兵', '赤烟鬼面'],
+    monster_sprites: ['asura_titan', 'mob_c3_lava_imp', 'mob_c3_cinder_oni', 'mob_c3_cinder_oni'],
     sky_top: '#F0DFC2',
     sky_bottom: '#DFB69D',
     far_mountain: '#B27C6D',
@@ -68,7 +74,9 @@ export const DEFAULT_STAGE_THEMES = [
     name: '寒雪鸟居',
     palette_hint: '素白霜青',
     boss_name: '霜魄魔神',
+    boss_sprite: 'titan_frost_asura',
     monster_names: ['雪妖', '霜角鬼', '冰柱精', '寒雾妖狐'],
+    monster_sprites: ['mob_c4_snow_demon', 'asura_titan', 'mob_c4_snow_demon', 'mob_c4_ice_fox'],
     sky_top: '#F3E9D2',
     sky_bottom: '#DCE7EA',
     far_mountain: '#B5C8CD',
@@ -86,7 +94,9 @@ export const DEFAULT_STAGE_THEMES = [
     name: '墨渊天宫',
     palette_hint: '紫金玄墨',
     boss_name: '混沌古神',
+    boss_sprite: 'titan_chaos_god',
     monster_names: ['虚空天狗', '玄墨力士', '紫雷鬼卒', '古神残影'],
+    monster_sprites: ['mob_c5_void_tengu', 'asura_titan', 'mob_c5_thunder_guard', 'minion'],
     sky_top: '#E8DEC8',
     sky_bottom: '#C9BDD4',
     far_mountain: '#8F7A9F',
@@ -121,8 +131,8 @@ export function isMajorBossStage(stage) {
 
 /**
  * 根据当前关卡/波次/特殊事件概率生成怪物对象
- * - Boss / 大头目（每 5 关 ×10 血量）：使用超巨型 03/02 阿修罗原画
- * - 普通波次：判定 鸟居传送妖（仅低于历史最高层生效）→ 吞金宝箱妖 → 聚灵水鬼 → 常规妖魔
+ * - Boss / 大头目（每 5 关 ×10 血量）：使用对应章节专属四臂巨神原画
+ * - 普通波次：判定 鸟居传送妖（仅低于历史最高层生效）→ 吞金宝箱妖 → 聚灵水鬼 → 章节专属妖魔
  */
 export function createMonsterForState(state, mults = null, config = null, themes = DEFAULT_STAGE_THEMES, rng = Math.random) {
   const balance = config?.balance ?? {};
@@ -132,7 +142,7 @@ export function createMonsterForState(state, mults = null, config = null, themes
     const isMajor = isMajorBossStage(state.stage);
     state.isMajorBoss = isMajor;
     const hp = getMonsterHp(state.stage, true, isMajor, balance, mults?.bossHpScale ?? 1);
-    const spriteKey = isMajor ? 'titan_storm_asura' : (state.stage % 2 === 1 ? 'titan_flame_asura' : 'titan_storm_asura');
+    const spriteKey = theme.boss_sprite ?? (isMajor ? 'titan_storm_asura' : 'titan_flame_asura');
     return {
       name: isMajor ? `【巨神】${theme.boss_name}` : theme.boss_name,
       type: isMajor ? 'major_boss' : 'boss',
@@ -180,11 +190,11 @@ export function createMonsterForState(state, mults = null, config = null, themes
 
   const names = theme.monster_names ?? ['青林小鬼'];
   const nameIdx = Math.max(0, state.wave - 1) % names.length;
-  const spriteIdx = Math.max(0, state.wave - 1) % NORMAL_SPRITE_CYCLE.length;
+  const sprites = theme.monster_sprites ?? NORMAL_SPRITE_CYCLE;
   return {
     name: names[nameIdx],
     type: 'normal',
-    spriteKey: NORMAL_SPRITE_CYCLE[spriteIdx],
+    spriteKey: sprites[nameIdx % sprites.length],
     hp,
     maxHp: hp,
   };

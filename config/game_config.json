@@ -7,17 +7,17 @@
       "width": 430,
       "height": 932
     },
-    "art_style": "Eastern Ink-Wash Ukiyo-e Detailed Pixel Art",
+    "art_style": "Persona 5 x Metaphor Graphic-Pop Action RPG",
     "max_taps_per_second": 25
   },
   "palette": {
-    "paper_bg": "#F3E9D2",
-    "paper_card": "#E4D5B7",
-    "ink_outline": "#221D1A",
-    "cinnabar_red": "#C93B2B",
-    "gilded_amber": "#F2B705",
-    "jade_cyan": "#2E8B8B",
-    "abyss_purple": "#6C3B9E"
+    "paper_bg": "#0D0D10",
+    "paper_card": "#FFFFFF",
+    "ink_outline": "#0D0D10",
+    "cinnabar_red": "#E60023",
+    "gilded_amber": "#FFD000",
+    "jade_cyan": "#00E5FF",
+    "abyss_purple": "#9B4DFF"
   },
   "layout_vh_ratio": {
     "top_hud": 0.1,

@@ -58,6 +58,11 @@ async function loadGameConfig() {
 
 async function bootstrap() {
   const [config] = await Promise.all([loadGameConfig(), preloadAllAssets()]);
+  const splash = document.getElementById('boot-splash');
+  if (splash) {
+    splash.classList.add('is-leaving');
+    setTimeout(() => splash.classList.add('hidden'), 260);
+  }
 
   const data = {
     skills: mergeSkillsConfig(config?.skills),
@@ -467,6 +472,9 @@ async function bootstrap() {
         res.isMajorBoss ? 'purple' : 'crimson',
         1.85
       );
+      if (res.isMajorBoss) {
+        hud.triggerCutIn('MAJOR BOSS!', res.newMonster.name, 'oni', 'purple', 950);
+      }
       renderer.triggerMonsterEntrance(true);
     } else {
       renderer.triggerMonsterEntrance(false);
@@ -605,6 +613,7 @@ async function bootstrap() {
       skState.cooldownRemaining = cd;
       vfx.spawnHeavenlySword(tc.x, tc.y);
       vfx.spawnEventBanner('天降圣击！', `伤害 ×${Math.round(mults.heavenlyStrikeMult)} 破空斩落`, 'gold', 1.7);
+      hud.triggerCutIn('天降圣击!', `伤害 ×${Math.round(mults.heavenlyStrikeMult)}`, skill.iconKey, 'gold', 820);
       executeStrike(0.5, 0.42, {
         skillMult: mults.heavenlyStrikeMult,
         allowBossSplash: mults.canSplashThroughBoss,
@@ -622,14 +631,19 @@ async function bootstrap() {
     if (skill.id === 'war_cry') {
       vfx.spawnWarCryWave(renderer.cssWidth, renderer.cssHeight);
       vfx.spawnEventBanner('战吼号令！', `伙伴攻速×2 · 伤害提升 (${Math.round(dur)}s)`, 'gold', 1.7);
+      hud.triggerCutIn('战吼号令!', 'ALLIES OVERDRIVE', skill.iconKey, 'gold', 780);
     } else if (skill.id === 'fire_sword') {
       vfx.spawnEventBanner('烈焰之刃！', `点击伤害暴涨 (${Math.round(dur)}s)`, 'crimson', 1.6);
+      hud.triggerCutIn('烈焰之刃!', 'BLAZING SLASH', skill.iconKey, 'crimson', 780);
     } else if (skill.id === 'hand_of_midas') {
       vfx.spawnEventBanner('点金之手！', `刀刀爆金币 · 击杀×4 (${Math.round(dur)}s)`, 'gold', 1.6);
+      hud.triggerCutIn('点金之手!', 'GOLD RUSH ×4', skill.iconKey, 'gold', 780);
     } else if (skill.id === 'deadly_strike') {
       vfx.spawnEventBanner('致命一击！', `触发二次暴击概率开启 (${Math.round(dur)}s)`, 'purple', 1.6);
+      hud.triggerCutIn('致命一击!', 'DEADLY CRIT!', skill.iconKey, 'crimson', 780);
     } else if (skill.id === 'shadow_clone') {
       vfx.spawnEventBanner('暗影分身！', `8 次/秒自动斩击 (${Math.round(dur)}s)`, 'purple', 1.6);
+      hud.triggerCutIn('暗影分身!', 'SHADOW CLONE', skill.iconKey, 'purple', 780);
     }
     store.notify('tick');
   }
@@ -785,6 +799,7 @@ async function bootstrap() {
         fever.remaining = mults.feverDuration;
         vfx.triggerShake(3);
         vfx.spawnEventBanner('狂热连击燃起！', `伤害×${mults.feverTapMult} · 暴击+30%`, 'gold', 1.4);
+        hud.triggerCutIn('FEVER!', `DAMAGE ×${mults.feverTapMult} · CRIT +30%`, 'swordmaster', 'gold', 760);
       }
     } else if (fever.charge > 0 && now - fever.lastTapTime > 350) {
       fever.charge = Math.max(0, fever.charge - 0.14 * dt);

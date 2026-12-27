@@ -291,8 +291,7 @@ export class PanelsController {
 
     if (state.pet?.unlocked) {
       const petNote = document.createElement('div');
-      petNote.className = 'panel-summary-banner';
-      petNote.style.background = '#1e5f5f';
+      petNote.className = 'panel-summary-banner is-pet-banner';
       petNote.innerHTML = `<span>灵兽·毛毛已随行 · 每 20 击喷射青蓝灵焰</span><strong>${state.pet.tapCounter}/20</strong>`;
       this.el.list.appendChild(petNote);
     }
@@ -434,8 +433,7 @@ export class PanelsController {
     if (drop) {
       const pickBtn = document.createElement('button');
       pickBtn.type = 'button';
-      pickBtn.className = 'panel-action-btn';
-      pickBtn.style.background = '#C93B2B';
+      pickBtn.className = 'panel-action-btn is-equip-pick';
       pickBtn.textContent = '拾取对比';
       pickBtn.addEventListener('click', () => this.callbacks.onOpenEquipDrop?.());
       banner.appendChild(pickBtn);
