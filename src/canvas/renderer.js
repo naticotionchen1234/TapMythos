@@ -2,24 +2,24 @@ import { getBattleSprite } from './spriteFactory.js';
 import { getStageTheme } from '../data/stages.js';
 
 const COMPANION_SLOTS = [
-  { id: 1, xRatio: 0.34, yRatio: 0.87, size: 38 },
-  { id: 2, xRatio: 0.66, yRatio: 0.87, size: 38 },
-  { id: 3, xRatio: 0.22, yRatio: 0.85, size: 36 },
-  { id: 4, xRatio: 0.78, yRatio: 0.85, size: 36 },
-  { id: 5, xRatio: 0.12, yRatio: 0.82, size: 35 },
-  { id: 6, xRatio: 0.88, yRatio: 0.82, size: 36 },
-  { id: 7, xRatio: 0.27, yRatio: 0.79, size: 34 },
-  { id: 8, xRatio: 0.73, yRatio: 0.79, size: 34 },
-  { id: 9, xRatio: 0.17, yRatio: 0.76, size: 34 },
-  { id: 10, xRatio: 0.83, yRatio: 0.76, size: 38 },
+  { id: 1, xRatio: 0.24, yRatio: 0.87, size: 46 },
+  { id: 2, xRatio: 0.76, yRatio: 0.87, size: 46 },
+  { id: 3, xRatio: 0.14, yRatio: 0.84, size: 43 },
+  { id: 4, xRatio: 0.86, yRatio: 0.84, size: 43 },
+  { id: 5, xRatio: 0.08, yRatio: 0.78, size: 40 },
+  { id: 6, xRatio: 0.92, yRatio: 0.78, size: 40 },
+  { id: 7, xRatio: 0.20, yRatio: 0.75, size: 39 },
+  { id: 8, xRatio: 0.80, yRatio: 0.75, size: 39 },
+  { id: 9, xRatio: 0.12, yRatio: 0.70, size: 38 },
+  { id: 10, xRatio: 0.88, yRatio: 0.70, size: 44 },
 ];
 
 const THEME_LIGHTING = {
-  1: { vig: 'rgba(24, 18, 16, 0.28)', bossVig: 'rgba(40, 14, 12, 0.38)', cloud: '#EFE8D6', mist: '#F3E9D2', tint: null, monsterFilter: 'none' },
-  2: { vig: 'rgba(14, 28, 42, 0.30)', bossVig: 'rgba(18, 30, 56, 0.42)', cloud: '#DCE8EE', mist: '#E8F0F2', tint: 'rgba(46, 139, 139, 0.10)', monsterFilter: 'hue-rotate(15deg) saturate(1.08)' },
-  3: { vig: 'rgba(42, 16, 10, 0.32)', bossVig: 'rgba(62, 16, 10, 0.46)', cloud: '#E6C2A8', mist: '#F0D5BC', tint: 'rgba(201, 59, 43, 0.14)', monsterFilter: 'hue-rotate(-18deg) saturate(1.16)' },
-  4: { vig: 'rgba(26, 40, 48, 0.26)', bossVig: 'rgba(32, 46, 62, 0.40)', cloud: '#EEF4F6', mist: '#F7FAFB', tint: 'rgba(200, 228, 238, 0.12)', monsterFilter: 'hue-rotate(24deg) brightness(1.06) saturate(0.86)' },
-  5: { vig: 'rgba(24, 12, 34, 0.36)', bossVig: 'rgba(38, 14, 52, 0.50)', cloud: '#DCD0E8', mist: '#E7DEEE', tint: 'rgba(108, 59, 158, 0.15)', monsterFilter: 'hue-rotate(-46deg) saturate(1.14)' },
+  1: { vig: 'rgba(10, 12, 20, 0.24)', bossVig: 'rgba(18, 10, 18, 0.36)', rayColor: 'rgba(195, 224, 255, 0.11)', brazierColor: 'rgba(255, 166, 62, 0.30)', cloud: '#495670', mist: '#7C90B0', tint: null, monsterFilter: 'none' },
+  2: { vig: 'rgba(8, 18, 30, 0.26)', bossVig: 'rgba(12, 22, 42, 0.38)', rayColor: 'rgba(165, 215, 255, 0.11)', brazierColor: 'rgba(255, 130, 58, 0.24)', cloud: '#3B5670', mist: '#6D92B0', tint: 'rgba(20, 58, 86, 0.08)', monsterFilter: 'none' },
+  3: { vig: 'rgba(28, 10, 8, 0.28)', bossVig: 'rgba(42, 10, 8, 0.42)', rayColor: 'rgba(255, 172, 92, 0.11)', brazierColor: 'rgba(255, 128, 38, 0.38)', cloud: '#5C3228', mist: '#A85838', tint: 'rgba(160, 42, 18, 0.08)', monsterFilter: 'none' },
+  4: { vig: 'rgba(12, 22, 32, 0.22)', bossVig: 'rgba(16, 28, 42, 0.34)', rayColor: 'rgba(200, 240, 255, 0.13)', brazierColor: 'rgba(90, 225, 215, 0.28)', cloud: '#4E6B7D', mist: '#A2C5D6', tint: 'rgba(85, 145, 175, 0.06)', monsterFilter: 'none' },
+  5: { vig: 'rgba(16, 8, 28, 0.30)', bossVig: 'rgba(28, 10, 42, 0.44)', rayColor: 'rgba(218, 180, 255, 0.11)', brazierColor: 'rgba(242, 183, 5, 0.30)', cloud: '#3E2B58', mist: '#8D6BB0', tint: 'rgba(88, 42, 132, 0.09)', monsterFilter: 'none' },
 };
 
 const RARITY_ORB_COLORS = {
@@ -33,20 +33,16 @@ const ENEMY_PROFILES = {
   titan_storm_asura: {
     key: 'titan_storm_asura',
     spriteKey: 'titan_storm_asura',
-    heightRatio: 0.80,
-    majorHeightRatio: 0.85,
+    heightRatio: 0.76,
+    majorHeightRatio: 0.82,
     anchorYRatio: 0.81,
     isColossal: true,
-    eyeColor: 'rgba(255, 72, 42, 0.95)',
-    eyeCore: 'rgba(255, 240, 168, 0.95)',
-    haloColor: 'rgba(242, 183, 5, 0.34)',
-    weakpointColor: '#F2B705',
-    eyes: [
-      { nx: 0.445, ny: 0.365 },
-      { nx: 0.525, ny: 0.365 },
-    ],
-    weakpoint: { nx: 0.475, ny: 0.565 },
-    lightning: { x0: 0.76, y0: 0.145, x1: 0.625, y1: 0.015 },
+    bossFx: 'storm',
+    haloColor: 'rgba(92, 196, 255, 0.30)',
+    weakpointColor: '#6AD4FF',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
     flames: [],
     aura: null,
   },
@@ -57,35 +53,25 @@ const ENEMY_PROFILES = {
     majorHeightRatio: 0.84,
     anchorYRatio: 0.81,
     isColossal: true,
-    eyeColor: 'rgba(255, 162, 32, 0.95)',
-    eyeCore: 'rgba(255, 246, 184, 0.95)',
-    haloColor: 'rgba(201, 59, 43, 0.28)',
-    weakpointColor: '#5BC2BE',
-    eyes: [
-      { nx: 0.320, ny: 0.375 },
-      { nx: 0.390, ny: 0.380 },
-    ],
-    weakpoint: { nx: 0.40, ny: 0.52 },
+    bossFx: 'flame',
+    haloColor: 'rgba(255, 138, 48, 0.34)',
+    weakpointColor: '#FFE478',
+    eyes: [],
+    weakpoint: null,
     lightning: null,
-    flames: [
-      { nx: 0.21, ny: 0.14, r: 22 },
-      { nx: 0.185, ny: 0.48, r: 16 },
-      { nx: 0.225, ny: 0.61, r: 15 },
-      { nx: 0.625, ny: 0.395, r: 19 },
-      { nx: 0.805, ny: 0.495, r: 20 },
-    ],
+    flames: [],
     aura: null,
   },
   asura_titan: {
     key: 'asura_titan',
     spriteKey: 'asura_titan',
-    heightRatio: 0.66,
-    anchorYRatio: 0.78,
+    heightRatio: 0.62,
+    anchorYRatio: 0.79,
     isColossal: false,
-    haloColor: 'rgba(242, 183, 5, 0.20)',
+    haloColor: 'rgba(242, 183, 5, 0.22)',
     weakpointColor: '#F2B705',
     eyes: [],
-    weakpoint: { nx: 0.5, ny: 0.48 },
+    weakpoint: null,
     lightning: null,
     flames: [],
     aura: null,
@@ -320,8 +306,8 @@ export class BattleRenderer {
 
   getPetCssPoint() {
     return {
-      x: this.cssWidth * 0.63,
-      y: this.cssHeight * 0.80,
+      x: this.cssWidth * 0.36,
+      y: this.cssHeight * 0.84,
     };
   }
 
@@ -438,10 +424,12 @@ export class BattleRenderer {
 
     const titanCenter = this.getTitanCssCenter();
 
-    // 2. 怪物腰后翻涌云雾层
-    this.drawRollingBattleClouds(ctx, cw, ch * 0.73, 0.36, 12, themeLight.cloud);
+    // 2. 怪物腰后翻涌云雾层（HD-2D 深色幽雾，避免遮挡石阶层次）
+    this.drawRollingBattleClouds(ctx, cw, ch * 0.74, 0.16, 10, themeLight.cloud);
 
-    // 3. 两侧外缘浮石
+    // 3. 两侧外缘微弱浮石（低透明度融入深色神域景深）
+    ctx.save();
+    ctx.globalAlpha = 0.28;
     for (const rock of this.floatingRocks) {
       const img = getBattleSprite(rock.key);
       if (!img) continue;
@@ -451,6 +439,7 @@ export class BattleRenderer {
       const ry = titanCenter.y + rock.oy + Math.sin(this.time * rock.speed + rock.phase) * rock.amp;
       ctx.drawImage(img, rx - rw / 2, ry - rh / 2, rw, rh);
     }
+    ctx.restore();
 
     // 4. 当前怪物（普通怪 / 3 种特殊怪 / 超巨型神魔 Boss）
     this.drawCurrentEnemy(ctx, cw * 0.5, ch * profile.anchorYRatio, profile, state, dt);
@@ -461,7 +450,7 @@ export class BattleRenderer {
     }
 
     // 5. 腰前翻涌薄雾层
-    this.drawRollingBattleClouds(ctx, cw, ch * 0.77, 0.22, -9, themeLight.mist);
+    this.drawRollingBattleClouds(ctx, cw, ch * 0.80, 0.12, -7, themeLight.mist);
 
     // 6. 空中飞过的祥瑞精灵（Fairy）
     if (state.fairy?.active) {
@@ -486,8 +475,8 @@ export class BattleRenderer {
       this.drawPetFluffer(ctx, cw, ch, state);
     }
 
-    // 8. 前景石崖站台上的浪人剑圣（~22% 屏高）
-    this.drawSwordmaster(ctx, cw * 0.5, ch * 0.89, state);
+    // 8. 前景石崖站台上的浪人剑圣（~24% 屏高，HD-2D 主角比例）
+    this.drawSwordmaster(ctx, cw * 0.5, ch * 0.90, state);
 
     ctx.restore();
 
@@ -528,7 +517,7 @@ export class BattleRenderer {
     const tw = cw + pad * 2;
     const th = ch + pad * 2;
     if (!bg) {
-      ctx.fillStyle = '#F3E9D2';
+      ctx.fillStyle = '#151720';
       ctx.fillRect(-pad, -pad, tw, th);
       return;
     }
@@ -545,27 +534,71 @@ export class BattleRenderer {
       ctx.fillStyle = themeLight.tint;
       ctx.fillRect(-8, -8, cw + 16, ch + 16);
     }
-    const vig = ctx.createRadialGradient(cw * 0.5, ch * 0.42, ch * 0.16, cw * 0.5, ch * 0.44, cw * 0.72);
-    vig.addColorStop(0, 'rgba(24, 18, 16, 0)');
-    vig.addColorStop(1, isMajorBoss ? 'rgba(42, 16, 38, 0.44)' : (isBoss ? themeLight.bossVig : themeLight.vig));
+
+    // HD-2D 体积月光斜射光束（God-rays）
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const rayCol = themeLight?.rayColor ?? 'rgba(195, 224, 255, 0.11)';
+    const rayShift = Math.sin(this.time * 0.6) * 8;
+    for (let i = 0; i < 3; i++) {
+      const rx0 = cw * (0.14 + i * 0.18) + rayShift;
+      const rwTop = 32 + i * 12;
+      const rwBot = 86 + i * 22;
+      const g = ctx.createLinearGradient(rx0, -8, rx0 + cw * 0.28, ch * 0.92);
+      g.addColorStop(0, rayCol);
+      g.addColorStop(0.65, rayCol);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(rx0, -8);
+      ctx.lineTo(rx0 + rwTop, -8);
+      ctx.lineTo(rx0 + cw * 0.30 + rwBot, ch * 0.96);
+      ctx.lineTo(rx0 + cw * 0.30, ch * 0.96);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 左右石灯笼/火盆闪烁暖光晕
+    const bFlickL = 0.85 + 0.15 * Math.sin(this.time * 9.3);
+    const bFlickR = 0.85 + 0.15 * Math.sin(this.time * 10.7 + 1.4);
+    const bCol = themeLight?.brazierColor ?? 'rgba(255, 166, 62, 0.30)';
+    for (const [bx, by, flick] of [[cw * 0.14, ch * 0.64, bFlickL], [cw * 0.86, ch * 0.64, bFlickR]]) {
+      const r = 68 * flick;
+      const bg = ctx.createRadialGradient(bx, by, 4, bx, by, r);
+      bg.addColorStop(0, bCol);
+      bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 戏剧性压暗暗角
+    const vig = ctx.createRadialGradient(cw * 0.5, ch * 0.44, ch * 0.22, cw * 0.5, ch * 0.46, cw * 0.78);
+    vig.addColorStop(0, 'rgba(10, 12, 20, 0)');
+    vig.addColorStop(1, isMajorBoss ? 'rgba(32, 10, 32, 0.44)' : (isBoss ? themeLight.bossVig : themeLight.vig));
     ctx.fillStyle = vig;
     ctx.fillRect(-8, -8, cw + 16, ch + 16);
 
     const pulse = 0.08 * Math.sin(this.time * 2.8);
-    const haloR = isFever ? 168 : (isBoss ? 148 : 118);
-    const halo = ctx.createRadialGradient(cw * 0.5, ch * 0.39, 16, cw * 0.5, ch * 0.39, haloR);
+    const haloR = isFever ? 168 : (isBoss ? 152 : 112);
+    const halo = ctx.createRadialGradient(cw * 0.5, ch * 0.40, 14, cw * 0.5, ch * 0.40, haloR);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     if (isFever) {
-      halo.addColorStop(0, `rgba(255, 228, 120, ${0.58 + pulse})`);
-      halo.addColorStop(0.55, `rgba(242, 183, 5, ${0.28 + pulse * 0.5})`);
+      halo.addColorStop(0, `rgba(255, 228, 120, ${0.42 + pulse})`);
+      halo.addColorStop(0.55, `rgba(242, 183, 5, ${0.22 + pulse * 0.5})`);
     } else {
-      halo.addColorStop(0, 'rgba(255, 244, 212, 0.38)');
+      halo.addColorStop(0, 'rgba(255, 238, 200, 0.16)');
       halo.addColorStop(0.55, profile.haloColor);
     }
     halo.addColorStop(1, 'rgba(242, 183, 5, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cw * 0.5, ch * 0.39, haloR, 0, Math.PI * 2);
+    ctx.arc(cw * 0.5, ch * 0.40, haloR, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
   drawRollingBattleClouds(ctx, cw, yCenter, alpha, speed, color) {
@@ -759,16 +792,46 @@ export class BattleRenderer {
       }
     }
 
-    // 特殊怪环境微粒
-    if (this.vfx && profile.aura && Math.random() < dt * 8) {
-      const col = profile.aura === 'gold' ? '#FFE478' : (profile.aura === 'portal' ? '#B98EFF' : '#64CBC7');
-      this.vfx.emitBossEmbers(anchorX + (Math.random() * 46 - 23), anchorBottomY - drawH * 0.45, col, 1, false);
-    }
-
-    // 超巨神黑墨魔烟
-    if (profile.isColossal && this.vfx && Math.random() < dt * 2.2) {
-      const side = Math.random() < 0.5 ? -1 : 1;
-      this.vfx.emitBossEmbers(anchorX + side * drawW * 0.28, anchorBottomY - drawH * 0.28, '#221D1A', 1, true);
+    // 超巨神 HD-2D 比例化周身能量特效（无需硬编码旧图坐标）
+    if (profile.isColossal && this.vfx) {
+      if (profile.bossFx === 'flame') {
+        this.emberAcc += dt;
+        if (this.emberAcc > 0.085) {
+          this.emberAcc = 0;
+          const ox = (Math.random() - 0.5) * drawW * 0.72;
+          const oy = -(0.35 + Math.random() * 0.56) * drawH;
+          this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.5 ? '#FFE478' : '#FF6B24', 1, false);
+        }
+      } else if (profile.bossFx === 'storm') {
+        this.lightningAcc += dt;
+        if (this.lightningAcc > 0.11) {
+          this.lightningAcc = 0;
+          this.lightningSeed = Math.random();
+          if (Math.random() < 0.65) {
+            const ox = (Math.random() - 0.5) * drawW * 0.76;
+            const oy = -(0.32 + Math.random() * 0.55) * drawH;
+            this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.55 ? '#6AE4FF' : '#FFE478', 1, false);
+          }
+        }
+        if (this.lightningSeed > 0.58) {
+          const a0 = this.time * 1.9 + this.lightningSeed * 6.28;
+          const rx = drawW * 0.34;
+          const ry = drawH * 0.28;
+          const cxL = 0;
+          const cyL = -drawH * 0.58;
+          this.vfx.drawLightningArc(
+            ctx,
+            cxL + Math.cos(a0) * rx,
+            cyL + Math.sin(a0) * ry,
+            cxL + Math.cos(a0 + 0.75) * rx,
+            cyL + Math.sin(a0 + 0.75) * ry,
+            '#4ACBFF',
+            '#E8FBFF',
+            4,
+            6
+          );
+        }
+      }
     }
 
     ctx.restore();
@@ -1066,7 +1129,7 @@ export class BattleRenderer {
 
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
-    const baseHeight = isLunging ? this.cssHeight * 0.24 : this.cssHeight * 0.22;
+    const baseHeight = isLunging ? this.cssHeight * 0.26 : this.cssHeight * 0.24;
     const baseScale = baseHeight / ih;
 
     const breath = Math.sin(this.time * 3.3);

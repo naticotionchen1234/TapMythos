@@ -874,24 +874,24 @@ export class VFXManager {
       const startAngle = s.angle - s.sweep * 0.5;
       const endAngle = startAngle + sweepNow * s.dir;
 
-      let outerCol = '#221D1A';
-      let midCol = s.isCrit ? '#C93B2B' : (s.isFever ? '#F2B705' : '#2E8B8B');
-      let coreCol = s.isCrit || s.isFever ? '#FFE478' : '#F3E9D2';
+      let outerCol = 'rgba(255, 110, 62, 0.42)';
+      let midCol = s.isCrit ? '#FF4A2E' : (s.isFever ? '#FFBE3B' : '#FF7244');
+      let coreCol = s.isCrit || s.isFever ? '#FFF2B2' : '#FFF7E6';
       if (s.style === 'fire') {
-        outerCol = '#5E180F';
-        midCol = '#E84A24';
-        coreCol = '#FFE478';
+        outerCol = 'rgba(255, 92, 28, 0.55)';
+        midCol = '#FF5522';
+        coreCol = '#FFF4B8';
       } else if (s.style === 'deadly') {
-        outerCol = '#110D0B';
-        midCol = '#F2B705';
-        coreCol = '#FFFBE0';
+        outerCol = 'rgba(255, 200, 64, 0.58)';
+        midCol = '#FFCB32';
+        coreCol = '#FFFFFF';
       } else if (s.style === 'shadow') {
-        outerCol = '#1A1026';
-        midCol = '#6C3B9E';
-        coreCol = '#E1C2FF';
+        outerCol = 'rgba(148, 72, 232, 0.55)';
+        midCol = '#A65EFF';
+        coreCol = '#F3E3FF';
       } else if (s.style === 'heavenly') {
-        outerCol = '#221D1A';
-        midCol = '#F2B705';
+        outerCol = 'rgba(255, 212, 82, 0.65)';
+        midCol = '#FFCC38';
         coreCol = '#FFFFFF';
       }
 
@@ -899,9 +899,19 @@ export class VFXManager {
       ctx.globalAlpha = alpha;
       ctx.translate(s.x, s.y);
 
-      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness, outerCol);
-      this.drawTaperedCrescent(ctx, s.radius - 1, startAngle, endAngle, s.thickness * 0.58, midCol);
-      this.drawTaperedCrescent(ctx, s.radius - 1.5, startAngle, endAngle, Math.max(2, s.thickness * 0.3), coreCol);
+      // HD-2D 柔光泛晕（Additive bloom）
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * 0.62;
+      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 1.48, outerCol);
+      ctx.restore();
+
+      this.drawTaperedCrescent(ctx, s.radius, startAngle, endAngle, s.thickness * 0.86, 'rgba(30, 14, 12, 0.65)');
+      this.drawTaperedCrescent(ctx, s.radius - 0.5, startAngle, endAngle, s.thickness * 0.62, midCol);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      this.drawTaperedCrescent(ctx, s.radius - 1, startAngle, endAngle, Math.max(2.2, s.thickness * 0.34), coreCol);
+      ctx.restore();
 
       if (s.style === 'deadly') {
         const ax = Math.cos(startAngle) * s.radius;

@@ -290,7 +290,7 @@ export class HUDController {
 
     this.el.offlineModalBody.innerHTML = `
       <div class="offline-hero-box">
-        <div style="font-size:11px;font-weight:800;color:#221D1A">离线时长：${durText} ${capNote}</div>
+        <div style="font-size:11px;font-weight:800;color:#F5ECD8">离线时长：${durText} ${capNote}</div>
         <div class="offline-gold-num">+${formatBigNumber(reward.goldEarned, fmt)} 金币</div>
         ${dreamTag}
       </div>
@@ -317,7 +317,7 @@ export class HUDController {
         <div class="equip-compare-info">
           <div class="equip-compare-title"><span class="item-tag tag-rarity-${dropItem.rarity}">${dropItem.rarityLabel}</span> ${dropItem.name} (新战利品)</div>
           <div class="equip-compare-sub">${dropItem.summaryText}</div>
-          <div class="equip-compare-sub" style="color:#C93B2B">${diffText} · 分解得 ${dropItem.salvageRelics} 圣物</div>
+          <div class="equip-compare-sub" style="color:#FF9A62">${diffText} · 分解得 ${dropItem.salvageRelics} 圣物</div>
         </div>
       </div>
       <div class="equip-compare-box">
