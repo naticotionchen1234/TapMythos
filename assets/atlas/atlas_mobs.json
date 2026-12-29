@@ -1,0 +1,434 @@
+{
+  "frames": {
+    "mob_c1_bamboo_spirit": {
+      "frame": {
+        "x": 4,
+        "y": 4,
+        "w": 283,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 283,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 283,
+        "h": 290
+      }
+    },
+    "mob_c5_thunder_guard": {
+      "frame": {
+        "x": 291,
+        "y": 4,
+        "w": 269,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 269,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 269,
+        "h": 290
+      }
+    },
+    "asura_titan": {
+      "frame": {
+        "x": 564,
+        "y": 4,
+        "w": 253,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 253,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 253,
+        "h": 290
+      }
+    },
+    "mob_c3_lava_imp": {
+      "frame": {
+        "x": 821,
+        "y": 4,
+        "w": 251,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 251,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 251,
+        "h": 290
+      }
+    },
+    "portar": {
+      "frame": {
+        "x": 4,
+        "y": 298,
+        "w": 251,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 251,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 251,
+        "h": 290
+      }
+    },
+    "mob_c4_snow_demon": {
+      "frame": {
+        "x": 259,
+        "y": 298,
+        "w": 247,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 247,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 247,
+        "h": 290
+      }
+    },
+    "mob_c1_pine_goblin": {
+      "frame": {
+        "x": 510,
+        "y": 298,
+        "w": 239,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 239,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 239,
+        "h": 290
+      }
+    },
+    "manni_mana": {
+      "frame": {
+        "x": 753,
+        "y": 298,
+        "w": 238,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 238,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 238,
+        "h": 290
+      }
+    },
+    "mob_c3_cinder_oni": {
+      "frame": {
+        "x": 995,
+        "y": 298,
+        "w": 192,
+        "h": 290
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 290
+      },
+      "sourceSize": {
+        "w": 192,
+        "h": 290
+      }
+    },
+    "mob_new_gashadokuro": {
+      "frame": {
+        "x": 4,
+        "y": 592,
+        "w": 280,
+        "h": 285
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 280,
+        "h": 285
+      },
+      "sourceSize": {
+        "w": 280,
+        "h": 285
+      }
+    },
+    "mob_new_kasa": {
+      "frame": {
+        "x": 288,
+        "y": 592,
+        "w": 276,
+        "h": 285
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 276,
+        "h": 285
+      },
+      "sourceSize": {
+        "w": 276,
+        "h": 285
+      }
+    },
+    "mob_new_orochi": {
+      "frame": {
+        "x": 568,
+        "y": 592,
+        "w": 234,
+        "h": 285
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 234,
+        "h": 285
+      },
+      "sourceSize": {
+        "w": 234,
+        "h": 285
+      }
+    },
+    "chesterson": {
+      "frame": {
+        "x": 806,
+        "y": 592,
+        "w": 290,
+        "h": 283
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 283
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 283
+      }
+    },
+    "mob_c2_umibozu": {
+      "frame": {
+        "x": 4,
+        "y": 881,
+        "w": 290,
+        "h": 283
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 283
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 283
+      }
+    },
+    "mob_new_hyakume": {
+      "frame": {
+        "x": 298,
+        "y": 881,
+        "w": 290,
+        "h": 280
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 280
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 280
+      }
+    },
+    "mob_c5_void_tengu": {
+      "frame": {
+        "x": 592,
+        "y": 881,
+        "w": 290,
+        "h": 278
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 278
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 278
+      }
+    },
+    "mob_c4_ice_fox": {
+      "frame": {
+        "x": 886,
+        "y": 881,
+        "w": 290,
+        "h": 276
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 276
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 276
+      }
+    },
+    "minion": {
+      "frame": {
+        "x": 4,
+        "y": 1168,
+        "w": 290,
+        "h": 273
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 273
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 273
+      }
+    },
+    "mob_new_karakuri": {
+      "frame": {
+        "x": 298,
+        "y": 1168,
+        "w": 290,
+        "h": 271
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 271
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 271
+      }
+    },
+    "tengu": {
+      "frame": {
+        "x": 592,
+        "y": 1168,
+        "w": 290,
+        "h": 258
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 258
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 258
+      }
+    },
+    "mob_c2_wave_crab": {
+      "frame": {
+        "x": 886,
+        "y": 1168,
+        "w": 290,
+        "h": 257
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 290,
+        "h": 257
+      },
+      "sourceSize": {
+        "w": 290,
+        "h": 257
+      }
+    }
+  },
+  "meta": {
+    "app": "TapMythos build_assets.py",
+    "image": "atlas_mobs.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1192,
+      "h": 1446
+    },
+    "scale": "1"
+  }
+}

@@ -1,5 +1,6 @@
 import { getBattleSprite, getMonsterVariantSprite } from './spriteFactory.js';
 import { getStageTheme, MONSTER_VARIANTS } from '../data/stages.js';
+import { PixiBattleBackend } from './pixiBackend.js';
 
 const COMPANION_SLOTS = [
   { id: 1, xRatio: 0.24, yRatio: 0.87, size: 46 },
@@ -520,7 +521,12 @@ export function getEnemyProfile(spriteKey) {
 export class BattleRenderer {
   constructor(canvas, overlayCanvas, store, themes, vfx) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    // 严禁在 WebGL2 初始化前调用 canvas.getContext('2d')，否则画布将被永久锁定为 2D 上下文
+    this.ctx = null;
+    this.pixi = null;
+    this.renderBackend = 'pending';
+    this._lastEnemyTransform = null;
+
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
     this.store = store;
@@ -581,7 +587,7 @@ export class BattleRenderer {
       { key: 'floating_rock_1', ox: 146, oy: 54, scale: 0.16, amp: 7, speed: 2.2, phase: 4.5 },
     ];
 
-    this.resize();
+    this.resize(true);
     this.observer = new ResizeObserver(() => this.resize());
     if (canvas.parentElement) {
       this.observer.observe(canvas.parentElement);
@@ -592,7 +598,24 @@ export class BattleRenderer {
     }
   }
 
-  resize() {
+  async init() {
+    try {
+      const backend = new PixiBattleBackend();
+      await backend.init(this.canvas, this.cssWidth || 375, this.cssHeight || 330, this.dpr);
+      this.pixi = backend;
+      this.renderBackend = backend.backendName;
+    } catch (err) {
+      console.warn('PixiJS WebGL 初始化失败，自动回退 Canvas2D：', err);
+      this.pixi = null;
+      this.ctx = this.canvas.getContext('2d');
+      this.renderBackend = 'canvas2d';
+      if (this.canvas?.dataset) this.canvas.dataset.engine = 'canvas2d';
+    }
+    this.resize(true);
+    return this.renderBackend;
+  }
+
+  resize(force = false) {
     const parent = this.canvas.parentElement;
     const width = Math.max(100, parent ? parent.clientWidth : 375);
     const height = Math.max(100, parent ? parent.clientHeight : 330);
@@ -613,6 +636,7 @@ export class BattleRenderer {
     }
 
     if (
+      !force &&
       width === this.cssWidth &&
       height === this.cssHeight &&
       Math.abs(dpr - this.dpr) < 0.01 &&
@@ -626,18 +650,24 @@ export class BattleRenderer {
     this.cssWidth = width;
     this.cssHeight = height;
 
-    this.canvas.width = Math.round(width * this.dpr);
-    this.canvas.height = Math.round(height * this.dpr);
-    this.ctx.imageSmoothingEnabled = true;
-    this.ctx.imageSmoothingQuality = 'high';
+    if (this.pixi?.ready) {
+      this.pixi.resize(width, height, this.dpr);
+    } else if (this.ctx) {
+      this.canvas.width = Math.round(width * this.dpr);
+      this.canvas.height = Math.round(height * this.dpr);
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.imageSmoothingQuality = 'high';
+    }
 
     if (this.overlayCanvas) {
       this.overlayCssWidth = fw;
       this.overlayCssHeight = fh;
       this.overlayCanvas.width = Math.round(fw * this.dpr);
       this.overlayCanvas.height = Math.round(fh * this.dpr);
-      this.overlayCtx.imageSmoothingEnabled = true;
-      this.overlayCtx.imageSmoothingQuality = 'high';
+      if (this.overlayCtx) {
+        this.overlayCtx.imageSmoothingEnabled = true;
+        this.overlayCtx.imageSmoothingQuality = 'high';
+      }
     }
   }
 
@@ -811,13 +841,34 @@ export class BattleRenderer {
     };
   }
 
-  triggerMonsterHit(dir = 1) {
+  triggerMonsterHit(dir = 1, opts = null) {
     this.flashTime = 0.06;
     this.rimFlashTime = 0.095;
     this.hitBounceTime = 0.14;
     this.weakpointFlare = 0.16;
     this.jitterTime = 0.11;
     this.recoilAngle = (dir >= 0 ? 1 : -1) * 0.048;
+    if (opts && opts.hitX != null && this.vfx?.triggerHitDistortion) {
+      const heavy = Boolean(opts.heavy);
+      this.vfx.triggerHitDistortion(
+        opts.hitX,
+        opts.hitY,
+        heavy ? 8 : 2.8,
+        heavy ? 3.2 : 0.6,
+        heavy ? 0.24 : 0.14
+      );
+    }
+  }
+
+  triggerMonsterDeath() {
+    if (this.pixi?.ready && this._lastEnemyTransform) {
+      this.pixi.spawnDeathGhost(this._lastEnemyTransform);
+    }
+  }
+
+  clearTransient() {
+    this.pixi?.clearTransient?.();
+    this._lastEnemyTransform = null;
   }
 
   triggerMonsterEntrance(isBossSlam = false) {
@@ -898,7 +949,6 @@ export class BattleRenderer {
       }
     }
 
-    const ctx = this.ctx;
     const cw = this.cssWidth;
     const ch = this.cssHeight;
     const dpr = this.dpr;
@@ -912,13 +962,103 @@ export class BattleRenderer {
       if (state.fever.active) {
         this.vfx.emitFeverEdgeSparks(cw, ch, dt);
       }
+      // 统一推进环境/异色/巨神/点金粒子发射，确保 WebGL2 与 Canvas2D 粒子完全一致
+      const m = state.monster ?? {};
+      const vId = m.variant ?? 'normal';
+      const vMeta = MONSTER_VARIANTS[vId] ?? MONSTER_VARIANTS.normal;
+      const isEnraged = Boolean(m.enraged);
+      const tc = this.getTitanCssCenter();
+      if (vId !== 'normal' || isEnraged) {
+        this.emberAcc += dt;
+        const rate = isEnraged ? 0.065 : 0.13;
+        if (this.emberAcc > rate) {
+          this.emberAcc = 0;
+          const ox = (Math.random() - 0.5) * cw * 0.34;
+          const oy = (Math.random() - 0.5) * ch * 0.32;
+          const col = isEnraged ? (Math.random() < 0.5 ? '#E60023' : '#FFD000') : vMeta.particleColor;
+          this.vfx.emitBossEmbers(tc.x + ox, tc.y + oy, col, 1, vId === 'venom' || vId === 'shadow');
+        }
+      }
+      if (profile.isColossal && this.pixi?.ready) {
+        this.emberAcc += dt;
+        if (profile.bossFx === 'flame' && this.emberAcc > 0.085) {
+          this.emberAcc = 0;
+          this.vfx.emitBossEmbers(tc.x + (Math.random() - 0.5) * cw * 0.36, tc.y + (Math.random() - 0.5) * ch * 0.34, Math.random() < 0.5 ? '#FFD000' : '#E60023', 1, false);
+        } else if (profile.bossFx === 'wood' && this.emberAcc > 0.11) {
+          this.emberAcc = 0;
+          this.vfx.emitBossEmbers(tc.x + (Math.random() - 0.5) * cw * 0.36, tc.y + (Math.random() - 0.5) * ch * 0.34, Math.random() < 0.5 ? '#00E676' : '#FFD000', 1, false);
+        } else if (profile.bossFx === 'frost' && this.emberAcc > 0.095) {
+          this.emberAcc = 0;
+          this.vfx.emitBossEmbers(tc.x + (Math.random() - 0.5) * cw * 0.38, tc.y + (Math.random() - 0.5) * ch * 0.36, Math.random() < 0.6 ? '#00E5FF' : '#FFFFFF', 1, false);
+        } else if ((profile.bossFx === 'chaos' || profile.bossFx === 'storm') && this.emberAcc > 0.10) {
+          this.emberAcc = 0;
+          const cCol = profile.bossFx === 'chaos' ? (Math.random() < 0.55 ? '#9B4DFF' : '#FFD000') : (Math.random() < 0.55 ? '#00E5FF' : '#FFD000');
+          this.vfx.emitBossEmbers(tc.x + (Math.random() - 0.5) * cw * 0.38, tc.y + (Math.random() - 0.5) * ch * 0.36, cCol, 1, false);
+        }
+      }
+      if ((state.skills?.hand_of_midas?.activeRemaining ?? 0) > 0 && this.pixi?.ready) {
+        this.midasSparkAcc += dt;
+        if (this.midasSparkAcc > 0.08) {
+          this.midasSparkAcc = 0;
+          this.vfx.emitBossEmbers(tc.x + (Math.random() * 110 - 55), tc.y + (Math.random() * 90 - 45), '#FFE478', 1, false);
+        }
+      }
+      if (state.fairy?.active && this.pixi?.ready && Math.random() < dt * 16) {
+        this.vfx.emitBossEmbers(state.fairy.x - 10, state.fairy.y, Math.random() < 0.5 ? '#FFE478' : '#64CBC7', 1, false);
+      }
     }
+
+    const shake = this.vfx ? this.vfx.getShakeOffset() : { x: 0, y: 0 };
+    const titanCenter = this.getTitanCssCenter();
+
+    if (this.pixi?.ready) {
+      const swordmasterPose = this.updateSwordmasterState(cw * 0.5, ch * 0.90, dt);
+      this._lastEnemyTransform = this.pixi.renderFrame({
+        dt,
+        time: this.time,
+        cw,
+        ch,
+        state,
+        profile,
+        theme,
+        themeLight,
+        vfx: this.vfx,
+        shake,
+        floatingRocks: this.floatingRocks,
+        flashTime: this.flashTime,
+        rimFlashTime: this.rimFlashTime,
+        hitBounceTime: this.hitBounceTime,
+        jitterTime: this.jitterTime,
+        recoilAngle: this.recoilAngle,
+        slamTime: this.slamTime,
+        popInTime: this.popInTime,
+        heroAttackTimers: this.heroAttackTimers,
+        heroSkillTimers: this.heroSkillTimers,
+        petBlastTime: this.petBlastTime,
+        cloneStrikeFlash: this.cloneStrikeFlash,
+        swordmasterPose,
+        smAfterimages: this.smAfterimages,
+        equipOrbPt: this.getEquipmentOrbCssPoint(),
+        petPt: this.getPetCssPoint(),
+        titanCenter,
+      });
+
+      if (this.overlayCtx) {
+        this.overlayCtx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
+        if (this.vfx) {
+          this.vfx.renderOverlayCoins(this.overlayCtx, dpr);
+        }
+      }
+      return;
+    }
+
+    if (!this.ctx) return;
+    const ctx = this.ctx;
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-    const shake = this.vfx ? this.vfx.getShakeOffset() : { x: 0, y: 0 };
     ctx.scale(dpr, dpr);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -932,8 +1072,6 @@ export class BattleRenderer {
     if (this.vfx) {
       this.vfx.renderAmbientPetals(ctx, 1);
     }
-
-    const titanCenter = this.getTitanCssCenter();
 
     // 2. 怪物腰后翻涌云雾层（HD-2D 深色幽雾，避免遮挡石阶层次）
     this.drawRollingBattleClouds(ctx, cw, ch * 0.74, 0.16, 10, themeLight.cloud);
@@ -2138,7 +2276,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawSwordmaster(ctx, anchorX, anchorBottomY, state, dt = 0.016) {
+  updateSwordmasterState(anchorX, anchorBottomY, dt = 0.016) {
     let key = 'swordmaster_idle';
     let facing = 1;
     let rot = 0;
@@ -2156,7 +2294,6 @@ export class BattleRenderer {
       facing = m.facing;
 
       if (m.pattern === 'cross_x') {
-        // 第 5 段终结连斩：双段瞬闪十字 X 斩
         if (p < 0.45) {
           const t = p / 0.45;
           const ease = 1 - Math.pow(1 - t, 3);
@@ -2188,7 +2325,6 @@ export class BattleRenderer {
         }
         heightOffGround = Math.max(0, -this.smOffsetY);
       } else if (m.isAerial) {
-        // 第 4 段：凌空抛物线跃劈 + 落地压扁缓冲
         const ease = 1 - Math.pow(1 - p, 2);
         this.smOffsetX = m.startX + (m.peakX - m.startX) * Math.min(1, p * 1.15);
         if (p > 0.78) {
@@ -2207,7 +2343,6 @@ export class BattleRenderer {
           scaleY = 1.04 - 0.06 * ease;
         }
       } else {
-        // 第 1 / 2 / 3 段：蓄势 -> 爆发突进 -> 持招定格 -> 弹性回落
         if (p < 0.16) {
           const t = p / 0.16;
           this.smOffsetX = m.startX * t;
@@ -2229,7 +2364,6 @@ export class BattleRenderer {
             scaleY = 0.95;
           }
         } else if (p < 0.68) {
-          // 挥砍定格张力，确保肉眼清晰读出每一招姿态
           const t = (p - 0.42) / 0.26;
           this.smOffsetX = m.peakX + (m.endX - m.peakX) * (t * 0.18);
           this.smOffsetY = m.peakY * (1 - t * 0.12);
@@ -2254,7 +2388,6 @@ export class BattleRenderer {
       drawY = anchorBottomY + this.smOffsetY;
       shadowX = drawX;
 
-      // 沿途自动掉落红/金/黑残影
       this.smGhostAcc += dt;
       if (this.smGhostAcc >= m.ghostStep && this.smGhostIdx < m.ghostTints.length) {
         this.smGhostAcc = 0;
@@ -2262,7 +2395,6 @@ export class BattleRenderer {
         this.pushSwordmasterAfterimage(key, drawX, drawY, facing, rot, scaleX, scaleY, tint, m.isFinisher ? 0.24 : 0.19);
       }
     } else {
-      // 活态待机：明显呼吸起伏 + 重心左右微摆 + 刀尖金色流光微粒
       const breath = Math.sin(this.time * 3.4);
       const sway = Math.sin(this.time * 1.7);
       this.smOffsetX += sway * 0.06;
@@ -2284,16 +2416,48 @@ export class BattleRenderer {
     this.smLastFacing = facing;
 
     const poseCfg = SWORDMASTER_POSES[key] ?? SWORDMASTER_POSES.swordmaster_idle;
-    const img = getBattleSprite(key) || getBattleSprite('swordmaster_idle');
-    if (!img) return;
-
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
+    let iw = 241;
+    let ih = 270;
+    const pixiTex = this.pixi?.ready ? this.pixi._getSpriteTex(key) || this.pixi._getSpriteTex('swordmaster_idle') : null;
+    if (pixiTex) {
+      iw = pixiTex.width;
+      ih = pixiTex.height;
+    } else {
+      const img = getBattleSprite(key) || getBattleSprite('swordmaster_idle');
+      if (img) {
+        iw = img.naturalWidth || img.width;
+        ih = img.naturalHeight || img.height;
+      }
+    }
     const baseHeight = this.cssHeight * poseCfg.heightRatio;
     const baseScale = baseHeight / ih;
     const drawW = iw * baseScale * scaleX;
     const drawH = ih * baseScale * scaleY;
     const footLift = ih * baseScale * poseCfg.footPad;
+
+    return {
+      key,
+      facing,
+      rot,
+      scaleX,
+      scaleY,
+      drawX,
+      drawY,
+      drawW,
+      drawH,
+      footLift,
+      anchorBiasX: poseCfg.anchorBiasX,
+      shadowX,
+      heightOffGround,
+      posesTable: SWORDMASTER_POSES,
+    };
+  }
+
+  drawSwordmaster(ctx, anchorX, anchorBottomY, state, dt = 0.016) {
+    const pose = this.updateSwordmasterState(anchorX, anchorBottomY, dt);
+    const { key, facing, rot, drawX, drawY, drawW, drawH, footLift, anchorBiasX, shadowX, heightOffGround } = pose;
+    const img = getBattleSprite(key) || getBattleSprite('swordmaster_idle');
+    if (!img) return;
     const fireSwordActive = (state?.skills?.fire_sword?.activeRemaining ?? 0) > 0;
 
     ctx.save();
@@ -2345,7 +2509,7 @@ export class BattleRenderer {
     ctx.translate(drawX, drawY + footLift);
     ctx.rotate(rot);
     ctx.scale(facing, 1);
-    ctx.drawImage(img, -drawW * 0.5 + poseCfg.anchorBiasX, -drawH, drawW, drawH);
+    ctx.drawImage(img, -drawW * 0.5 + anchorBiasX, -drawH, drawW, drawH);
     ctx.restore();
   }
 
@@ -2365,5 +2529,7 @@ export class BattleRenderer {
 
   destroy() {
     this.observer?.disconnect();
+    this.pixi?.destroy?.();
+    this.pixi = null;
   }
 }

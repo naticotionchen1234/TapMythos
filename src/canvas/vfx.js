@@ -40,6 +40,34 @@ export class VFXManager {
 
     this.feverSparkAcc = 0;
     this.petalAcc = 0;
+
+    this._nextTextId = 1;
+    this._nextBannerId = 1;
+    this.hitDistortion = {
+      active: false,
+      x: 0,
+      y: 0,
+      age: 0,
+      life: 0.24,
+      strength: 0,
+      chroma: 0,
+    };
+  }
+
+  triggerHitDistortion(cssX, cssY, strength = 6, chroma = 2.5, life = 0.24) {
+    const hd = this.hitDistortion;
+    const keepCurrent = hd.active && hd.strength * (1 - hd.age / hd.life) > strength * 1.15;
+    if (keepCurrent) {
+      hd.chroma = Math.max(hd.chroma, chroma);
+      return;
+    }
+    hd.active = true;
+    hd.x = cssX;
+    hd.y = cssY;
+    hd.age = 0;
+    hd.life = Math.max(0.08, life);
+    hd.strength = strength;
+    hd.chroma = chroma;
   }
 
   get eventBanners() {
@@ -63,6 +91,7 @@ export class VFXManager {
       return;
     }
     this.bannerQueue.push({
+      id: this._nextBannerId++,
       title,
       subtitle,
       tone,
@@ -300,6 +329,9 @@ export class VFXManager {
       age: 0,
       life: isKill ? 0.42 : (isCrit ? 0.28 : 0.20),
     });
+    if (isCrit || isKill) {
+      this.triggerHitDistortion(cssX, cssY, isKill ? 10 : 6.5, isKill ? 3.8 : 2.2, isKill ? 0.30 : 0.22);
+    }
   }
 
   triggerCritFlash() {
@@ -344,7 +376,8 @@ export class VFXManager {
   }
 
   spawnHitParticles(cssX, cssY, isCrit = false, isFever = false, pattern = 'normal') {
-    const count = isCrit ? 22 : 12;
+    if (this.particles.length > 560) return;
+    const count = isCrit ? 30 : 15;
     const biasAngle = pattern === 'uppercut_up' ? -0.9 : (pattern === 'cleave_down' ? 0.7 : 0);
     for (let i = 0; i < count; i++) {
       const a = pattern === 'pierce_thrust'
@@ -355,10 +388,12 @@ export class VFXManager {
       let kind = 'spark';
       let color = '#FFD000';
       let size = 3 + Math.random() * 3;
+      let additive = false;
       if (roll < 0.56) {
         kind = 'spark';
         color = isFever || isCrit ? (Math.random() < 0.55 ? '#FFFFFF' : '#FFD000') : (Math.random() < 0.5 ? '#FFD000' : '#E60023');
         size = 2.4 + Math.random() * 2.4;
+        additive = true;
       } else if (roll < 0.80) {
         kind = 'shard';
         color = Math.random() < 0.5 ? '#0D0D10' : '#E60023';
@@ -370,6 +405,7 @@ export class VFXManager {
       }
       this.particles.push({
         kind,
+        additive,
         x: cssX + (Math.random() * 16 - 8),
         y: cssY + (Math.random() * 16 - 8),
         vx: Math.cos(a) * spd,
@@ -386,10 +422,11 @@ export class VFXManager {
   }
 
   emitBossEmbers(x, y, color = '#FF9F2E', count = 1, isSmoke = false) {
-    if (this.particles.length > 150) return;
+    if (this.particles.length > 600) return;
     for (let i = 0; i < count; i++) {
       this.particles.push({
         kind: 'dot',
+        additive: !isSmoke,
         x: x + (Math.random() * 16 - 8),
         y: y + (Math.random() * 10 - 5),
         vx: (Math.random() * 28 - 14),
@@ -446,12 +483,15 @@ export class VFXManager {
     this.spawnShockwave(cssX, cssY, true, true);
     this.spawnStarburst(cssX, cssY, true, true);
     this.spawnImpactFrame(cssX, cssY, true);
-    for (let i = 0; i < 36; i++) {
+    this.triggerHitDistortion(cssX, cssY, 11, 4.2, 0.32);
+    for (let i = 0; i < 52; i++) {
+      if (this.particles.length >= 600) break;
       const a = Math.random() * Math.PI * 2;
-      const spd = 140 + Math.random() * 280;
+      const spd = 140 + Math.random() * 290;
       const colors = ['#0D0D10', '#E60023', '#FFD000', '#FFFFFF', '#9B4DFF'];
       this.particles.push({
         kind: i % 3 === 0 ? 'shard' : (i % 3 === 1 ? 'spark' : 'petal'),
+        additive: i % 3 === 1,
         x: cssX + (Math.random() * 54 - 27),
         y: cssY + (Math.random() * 44 - 22),
         vx: Math.cos(a) * spd,
@@ -480,6 +520,7 @@ export class VFXManager {
     this.spawnShockwave(cssX, cssY + 16, true, true);
     this.spawnInkStamp(cssX, cssY + 12, true, 1);
     this.spawnImpactFrame(cssX, cssY, true);
+    this.triggerHitDistortion(cssX, cssY, 12, 4.5, 0.34);
     this.triggerShake(8);
     this.triggerCritFlash();
   }
@@ -504,11 +545,14 @@ export class VFXManager {
     this.spawnStarburst(cssX + (Math.random() * 14 - 7), cssY + (Math.random() * 12 - 6), true, false);
     this.spawnInkStamp(cssX, cssY + 8, true, 1);
     this.spawnImpactFrame(cssX, cssY, true);
-    for (let i = 0; i < 18; i++) {
+    this.triggerHitDistortion(cssX, cssY, 9, 4.0, 0.26);
+    for (let i = 0; i < 24; i++) {
+      if (this.particles.length >= 600) break;
       const a = Math.random() * Math.PI * 2;
       const spd = 190 + Math.random() * 230;
       this.particles.push({
         kind: i % 2 === 0 ? 'spark' : 'shard',
+        additive: i % 2 === 0,
         x: cssX,
         y: cssY,
         vx: Math.cos(a) * spd,
@@ -546,11 +590,14 @@ export class VFXManager {
   spawnShieldBreak(cssX, cssY) {
     this.spawnShockwave(cssX, cssY, true, true);
     this.spawnStarburst(cssX, cssY, true, true);
-    for (let i = 0; i < 18; i++) {
-      const a = (Math.PI * 2 * i) / 18 + (Math.random() * 0.25 - 0.125);
+    this.triggerHitDistortion(cssX, cssY, 9, 3.5, 0.28);
+    for (let i = 0; i < 24; i++) {
+      if (this.particles.length >= 600) break;
+      const a = (Math.PI * 2 * i) / 24 + (Math.random() * 0.25 - 0.125);
       const spd = 155 + Math.random() * 210;
       this.particles.push({
         kind: 'shard',
+        additive: i % 3 !== 2,
         x: cssX + Math.cos(a) * 34,
         y: cssY + Math.sin(a) * 28,
         vx: Math.cos(a) * spd,
@@ -661,6 +708,7 @@ export class VFXManager {
     // 配套轻冲击反馈（让每个伙伴绝技都清晰抢眼）
     this.spawnShockwave(toX, toY, true, false);
     this.spawnStarburst(toX, toY, kind === 'asura_rift' || kind === 'meteor_flame', true);
+    this.triggerHitDistortion(toX, toY, 5.5, 2.0, 0.22);
     for (let i = 0; i < 6; i++) {
       this.emitBossEmbers(toX + (Math.random() * 52 - 26), toY + (Math.random() * 38 - 19), sk.color ?? '#FFD000', 1, false);
     }
@@ -683,6 +731,7 @@ export class VFXManager {
     const jitterX = (Math.random() * 0.14 - 0.07);
     const jitterY = (Math.random() * 0.06 - 0.03);
     this.damageTexts.push({
+      id: this._nextTextId++,
       nx: Math.max(0.14, Math.min(0.86, normX + jitterX)),
       ny: Math.max(0.12, Math.min(0.7, normY + jitterY)),
       text,
@@ -761,8 +810,8 @@ export class VFXManager {
 
   emitAmbientPetals(cssW, cssH, dt, themeIndex = 1) {
     this.petalAcc += dt;
-    const rate = themeIndex === 4 || themeIndex === 3 ? 0.36 : 0.72;
-    const maxCount = themeIndex === 4 ? 18 : 12;
+    const rate = themeIndex === 4 || themeIndex === 3 ? 0.28 : 0.56;
+    const maxCount = themeIndex === 4 ? 28 : 20;
     if (this.petalAcc < rate || this.ambientPetals.length >= maxCount) return;
     this.petalAcc = 0;
 
@@ -866,6 +915,7 @@ export class VFXManager {
 
     this.particles.push({
       kind: 'dot',
+      additive: true,
       x,
       y,
       vx,
@@ -896,6 +946,15 @@ export class VFXManager {
 
     if (this.critFlashTime > 0) {
       this.critFlashTime = Math.max(0, this.critFlashTime - dt);
+    }
+
+    if (this.hitDistortion.active) {
+      this.hitDistortion.age += dt;
+      if (this.hitDistortion.age >= this.hitDistortion.life) {
+        this.hitDistortion.active = false;
+        this.hitDistortion.strength = 0;
+        this.hitDistortion.chroma = 0;
+      }
     }
 
     for (let i = this.slashes.length - 1; i >= 0; i--) {
@@ -2321,5 +2380,9 @@ export class VFXManager {
     this.shakeX = 0;
     this.shakeY = 0;
     this.critFlashTime = 0;
+    this.hitDistortion.active = false;
+    this.hitDistortion.strength = 0;
+    this.hitDistortion.chroma = 0;
+    this.hitDistortion.age = 0;
   }
 }

@@ -97,6 +97,13 @@ async function bootstrap() {
   const goldIconEl = document.getElementById('icon-coin');
 
   const renderer = new BattleRenderer(canvas, overlayCanvas, store, data.themes, vfx);
+  await renderer.init();
+  window.__TAP_MYTHOS_ENGINE__ = {
+    version: '3.6',
+    get backend() { return renderer.renderBackend; },
+    get activeParticles() { return vfx.particles.length + vfx.ambientPetals.length; },
+    get activeDissolves() { return renderer.pixi ? renderer.pixi.getActiveDeathGhostCount() : 0; },
+  };
 
   const stageShell = document.getElementById('stage-shell');
   function syncViewportStage() {
@@ -255,6 +262,7 @@ async function bootstrap() {
       audio.unlock();
       audio.playArtifactDraw();
       vfx.clear();
+      renderer.clearTransient?.();
       hud.clearCutIn?.();
       heroSkillTimers.clear();
       renderer.triggerMonsterEntrance(false);
@@ -273,6 +281,7 @@ async function bootstrap() {
       audio.setMuted(Boolean(st.settings?.muted));
       lastThemeIndex = getStageTheme(st.stage, data.themes).index;
       vfx.clear();
+      renderer.clearTransient?.();
       hud.clearCutIn?.();
       heroSkillTimers.clear();
     },
@@ -282,6 +291,7 @@ async function bootstrap() {
       audio.setMuted(Boolean(st.settings?.muted));
       lastThemeIndex = getStageTheme(st.stage, data.themes).index;
       vfx.clear();
+      renderer.clearTransient?.();
       hud.clearCutIn?.();
       heroSkillTimers.clear();
       renderer.triggerMonsterEntrance(false);
@@ -538,6 +548,7 @@ async function bootstrap() {
     if (res.killedCount <= 0) return;
 
     vfx.spawnDeathBurst(titanCenter.x, titanCenter.y);
+    renderer.triggerMonsterDeath?.();
     spawnGoldCoins(res.totalGold);
 
     const clearedList = res.clearedStages ?? [];
@@ -716,7 +727,11 @@ async function bootstrap() {
       forcePattern: options.slashStyle === 'heavenly' ? 'heavenly' : null,
     });
     const slashDir = strikeInfo.dir;
-    renderer.triggerMonsterHit(slashDir);
+    renderer.triggerMonsterHit(slashDir, {
+      hitX,
+      hitY,
+      heavy: isCrit || isDeadlyCrit || strikeInfo.isFinisher || options.slashStyle === 'heavenly',
+    });
     vfx.spawnSlash(hitX, hitY, isCrit || isDeadlyCrit, isFever, slashDir, slashStyle, strikeInfo);
     if (isDeadlyCrit) {
       vfx.spawnDeadlyBurst(hitX, hitY);

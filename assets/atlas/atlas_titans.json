@@ -1,0 +1,134 @@
+{
+  "frames": {
+    "asura_defeated": {
+      "frame": {
+        "x": 4,
+        "y": 4,
+        "w": 531,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 531,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 531,
+        "h": 620
+      }
+    },
+    "titan_storm_asura": {
+      "frame": {
+        "x": 539,
+        "y": 4,
+        "w": 473,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 473,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 473,
+        "h": 620
+      }
+    },
+    "titan_wood_asura": {
+      "frame": {
+        "x": 1016,
+        "y": 4,
+        "w": 461,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 461,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 461,
+        "h": 620
+      }
+    },
+    "titan_frost_asura": {
+      "frame": {
+        "x": 4,
+        "y": 628,
+        "w": 459,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 459,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 459,
+        "h": 620
+      }
+    },
+    "titan_flame_asura": {
+      "frame": {
+        "x": 467,
+        "y": 628,
+        "w": 453,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 453,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 453,
+        "h": 620
+      }
+    },
+    "titan_chaos_god": {
+      "frame": {
+        "x": 924,
+        "y": 628,
+        "w": 442,
+        "h": 620
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 442,
+        "h": 620
+      },
+      "sourceSize": {
+        "w": 442,
+        "h": 620
+      }
+    }
+  },
+  "meta": {
+    "app": "TapMythos build_assets.py",
+    "image": "atlas_titans.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1482,
+      "h": 1252
+    },
+    "scale": "1"
+  }
+}

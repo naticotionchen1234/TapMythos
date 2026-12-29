@@ -1,0 +1,534 @@
+{
+  "frames": {
+    "swordmaster_uppercut": {
+      "frame": {
+        "x": 4,
+        "y": 4,
+        "w": 276,
+        "h": 270
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 276,
+        "h": 270
+      },
+      "sourceSize": {
+        "w": 276,
+        "h": 270
+      }
+    },
+    "swordmaster_spin": {
+      "frame": {
+        "x": 284,
+        "y": 4,
+        "w": 266,
+        "h": 270
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 266,
+        "h": 270
+      },
+      "sourceSize": {
+        "w": 266,
+        "h": 270
+      }
+    },
+    "swordmaster_idle": {
+      "frame": {
+        "x": 554,
+        "y": 4,
+        "w": 241,
+        "h": 270
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 241,
+        "h": 270
+      },
+      "sourceSize": {
+        "w": 241,
+        "h": 270
+      }
+    },
+    "swordmaster_slash": {
+      "frame": {
+        "x": 799,
+        "y": 4,
+        "w": 231,
+        "h": 270
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 231,
+        "h": 270
+      },
+      "sourceSize": {
+        "w": 231,
+        "h": 270
+      }
+    },
+    "ink_splash": {
+      "frame": {
+        "x": 1034,
+        "y": 4,
+        "w": 255,
+        "h": 256
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 255,
+        "h": 256
+      },
+      "sourceSize": {
+        "w": 255,
+        "h": 256
+      }
+    },
+    "hero_shadow_clone": {
+      "frame": {
+        "x": 1293,
+        "y": 4,
+        "w": 270,
+        "h": 246
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 270,
+        "h": 246
+      },
+      "sourceSize": {
+        "w": 270,
+        "h": 246
+      }
+    },
+    "hero_8": {
+      "frame": {
+        "x": 1567,
+        "y": 4,
+        "w": 202,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 202,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 202,
+        "h": 235
+      }
+    },
+    "hero_10": {
+      "frame": {
+        "x": 4,
+        "y": 278,
+        "w": 182,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 182,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 182,
+        "h": 235
+      }
+    },
+    "hero_4": {
+      "frame": {
+        "x": 190,
+        "y": 278,
+        "w": 181,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 181,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 181,
+        "h": 235
+      }
+    },
+    "hero_3": {
+      "frame": {
+        "x": 375,
+        "y": 278,
+        "w": 178,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 178,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 178,
+        "h": 235
+      }
+    },
+    "hero_9": {
+      "frame": {
+        "x": 557,
+        "y": 278,
+        "w": 178,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 178,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 178,
+        "h": 235
+      }
+    },
+    "hero_5": {
+      "frame": {
+        "x": 739,
+        "y": 278,
+        "w": 170,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 170,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 170,
+        "h": 235
+      }
+    },
+    "hero_2": {
+      "frame": {
+        "x": 913,
+        "y": 278,
+        "w": 168,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 168,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 168,
+        "h": 235
+      }
+    },
+    "hero_6": {
+      "frame": {
+        "x": 1085,
+        "y": 278,
+        "w": 164,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 164,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 164,
+        "h": 235
+      }
+    },
+    "hero_1": {
+      "frame": {
+        "x": 1253,
+        "y": 278,
+        "w": 153,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 153,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 153,
+        "h": 235
+      }
+    },
+    "hero_7": {
+      "frame": {
+        "x": 1410,
+        "y": 278,
+        "w": 150,
+        "h": 235
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 150,
+        "h": 235
+      },
+      "sourceSize": {
+        "w": 150,
+        "h": 235
+      }
+    },
+    "floating_rock_2": {
+      "frame": {
+        "x": 1564,
+        "y": 278,
+        "w": 181,
+        "h": 210
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 181,
+        "h": 210
+      },
+      "sourceSize": {
+        "w": 181,
+        "h": 210
+      }
+    },
+    "floating_rock_1": {
+      "frame": {
+        "x": 4,
+        "y": 517,
+        "w": 163,
+        "h": 210
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 163,
+        "h": 210
+      },
+      "sourceSize": {
+        "w": 163,
+        "h": 210
+      }
+    },
+    "floating_rock_3": {
+      "frame": {
+        "x": 171,
+        "y": 517,
+        "w": 146,
+        "h": 210
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 146,
+        "h": 210
+      },
+      "sourceSize": {
+        "w": 146,
+        "h": 210
+      }
+    },
+    "swordmaster_thrust": {
+      "frame": {
+        "x": 321,
+        "y": 517,
+        "w": 320,
+        "h": 197
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 197
+      },
+      "sourceSize": {
+        "w": 320,
+        "h": 197
+      }
+    },
+    "equip_charm": {
+      "frame": {
+        "x": 645,
+        "y": 517,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "equip_head": {
+      "frame": {
+        "x": 777,
+        "y": 517,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "equip_weapon": {
+      "frame": {
+        "x": 909,
+        "y": 517,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "fairy": {
+      "frame": {
+        "x": 1041,
+        "y": 517,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "pet_fluffer": {
+      "frame": {
+        "x": 1173,
+        "y": 517,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    "coin_pixel": {
+      "frame": {
+        "x": 1305,
+        "y": 517,
+        "w": 96,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 96,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 96,
+        "h": 96
+      }
+    }
+  },
+  "meta": {
+    "app": "TapMythos build_assets.py",
+    "image": "atlas_combat.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1774,
+      "h": 732
+    },
+    "scale": "1"
+  }
+}

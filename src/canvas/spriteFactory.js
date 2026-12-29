@@ -1,140 +1,76 @@
 /**
- * 东方水墨浮世绘精细模型与图标资产工厂
- * - 主体精灵、背景与核心 UI 图标均直接加载自 assets/（提取自用户提供的 assets_reference/ 图鉴）
- * - 齿轮设置与天赋系印记等图鉴未覆盖的小图标保留程序化 16×16 像素兜底
+ * 东方水墨浮世绘 / 波普神域精灵与图标资产工厂（v3.6 WebP + 雪碧图合图版）
+ * - 5 张背景与 29 张 UI 图标直接加载 WebP
+ * - 53 张战斗精灵打包于 3 张 <=2048×2048 WebP 雪碧图合图（零冷启动 CPU 像素烘烤）
+ * - Canvas2D 回退与 #fx-overlay-canvas 铜钱精灵按需懒切片并缓存
  */
 
 const iconCache = new Map();
 const battleSpriteCache = new Map();
+const atlasImages = new Map();
+const atlasFrames = new Map();
 
 const REF_ICON_PATHS = {
-  coin: './assets/icons/coin.png',
-  relic: './assets/icons/relic.png',
-  oni: './assets/icons/oni.png',
-  swordmaster: './assets/icons/hero_swordmaster.png',
-  skill_heavenly_strike: './assets/icons/skill_heavenly_strike.png',
-  skill_fire_sword: './assets/icons/skill_fire_sword.png',
-  skill_war_cry: './assets/icons/skill_war_cry.png',
-  skill_hand_of_midas: './assets/icons/skill_hand_of_midas.png',
-  skill_deadly_strike: './assets/icons/skill_deadly_strike.png',
-  skill_shadow_clone: './assets/icons/skill_shadow_clone.png',
-  weapon: './assets/icons/weapon.png',
-  head: './assets/icons/head.png',
-  charm: './assets/icons/charm.png',
-  artifact_economy: './assets/icons/artifact_economy.png',
-  artifact_damage: './assets/icons/artifact_damage.png',
-  artifact_utility: './assets/icons/artifact_utility.png',
-  hero_1: './assets/icons/hero_1.png',
-  hero_2: './assets/icons/hero_2.png',
-  hero_3: './assets/icons/hero_3.png',
-  hero_4: './assets/icons/hero_4.png',
-  hero_5: './assets/icons/hero_5.png',
-  hero_6: './assets/icons/hero_6.png',
-  hero_7: './assets/icons/hero_7.png',
-  hero_8: './assets/icons/hero_8.png',
-  hero_9: './assets/icons/hero_9.png',
-  hero_10: './assets/icons/hero_10.png',
-  pet_fluffer: './assets/icons/pet_fluffer.png',
-  fairy: './assets/icons/fairy.png',
+  coin: './assets/icons/coin.webp',
+  relic: './assets/icons/relic.webp',
+  oni: './assets/icons/oni.webp',
+  swordmaster: './assets/icons/hero_swordmaster.webp',
+  skill_heavenly_strike: './assets/icons/skill_heavenly_strike.webp',
+  skill_fire_sword: './assets/icons/skill_fire_sword.webp',
+  skill_war_cry: './assets/icons/skill_war_cry.webp',
+  skill_hand_of_midas: './assets/icons/skill_hand_of_midas.webp',
+  skill_deadly_strike: './assets/icons/skill_deadly_strike.webp',
+  skill_shadow_clone: './assets/icons/skill_shadow_clone.webp',
+  weapon: './assets/icons/weapon.webp',
+  head: './assets/icons/head.webp',
+  charm: './assets/icons/charm.webp',
+  artifact_economy: './assets/icons/artifact_economy.webp',
+  artifact_damage: './assets/icons/artifact_damage.webp',
+  artifact_utility: './assets/icons/artifact_utility.webp',
+  hero_1: './assets/icons/hero_1.webp',
+  hero_2: './assets/icons/hero_2.webp',
+  hero_3: './assets/icons/hero_3.webp',
+  hero_4: './assets/icons/hero_4.webp',
+  hero_5: './assets/icons/hero_5.webp',
+  hero_6: './assets/icons/hero_6.webp',
+  hero_7: './assets/icons/hero_7.webp',
+  hero_8: './assets/icons/hero_8.webp',
+  hero_9: './assets/icons/hero_9.webp',
+  hero_10: './assets/icons/hero_10.webp',
+  pet_fluffer: './assets/icons/pet_fluffer.webp',
+  fairy: './assets/icons/fairy.webp',
 };
 
-const BATTLE_ASSET_PATHS = {
-  bg_stage_1: './assets/bg/stage_1_pine_forest.png',
-  bg_stage_2: './assets/bg/stage_2_ukiyo_waves.png',
-  bg_stage_3: './assets/bg/stage_3_flame_mountain.png',
-  bg_stage_4: './assets/bg/stage_4_snow_torii.png',
-  bg_stage_5: './assets/bg/stage_5_ink_palace.png',
-  titan_wood_asura: './assets/sprites/titan_wood_asura.png',
-  titan_storm_asura: './assets/sprites/titan_storm_asura.png',
-  titan_flame_asura: './assets/sprites/titan_flame_asura.png',
-  titan_frost_asura: './assets/sprites/titan_frost_asura.png',
-  titan_chaos_god: './assets/sprites/titan_chaos_god.png',
-  asura_titan: './assets/sprites/asura_titan.png',
-  asura_defeated: './assets/sprites/asura_defeated.png',
-  tengu: './assets/sprites/tengu.png',
-  minion: './assets/sprites/minion.png',
-  mob_c1_pine_goblin: './assets/sprites/mob_c1_pine_goblin.png',
-  mob_c1_bamboo_spirit: './assets/sprites/mob_c1_bamboo_spirit.png',
-  mob_c2_umibozu: './assets/sprites/mob_c2_umibozu.png',
-  mob_c2_wave_crab: './assets/sprites/mob_c2_wave_crab.png',
-  mob_c3_lava_imp: './assets/sprites/mob_c3_lava_imp.png',
-  mob_c3_cinder_oni: './assets/sprites/mob_c3_cinder_oni.png',
-  mob_c4_snow_demon: './assets/sprites/mob_c4_snow_demon.png',
-  mob_c4_ice_fox: './assets/sprites/mob_c4_ice_fox.png',
-  mob_c5_void_tengu: './assets/sprites/mob_c5_void_tengu.png',
-  mob_c5_thunder_guard: './assets/sprites/mob_c5_thunder_guard.png',
-  mob_new_hyakume: './assets/sprites/mob_new_hyakume.png',
-  mob_new_orochi: './assets/sprites/mob_new_orochi.png',
-  mob_new_kasa: './assets/sprites/mob_new_kasa.png',
-  mob_new_gashadokuro: './assets/sprites/mob_new_gashadokuro.png',
-  mob_new_karakuri: './assets/sprites/mob_new_karakuri.png',
-  chesterson: './assets/sprites/chesterson.png',
-  portar: './assets/sprites/portar.png',
-  manni_mana: './assets/sprites/manni_mana.png',
-  fairy: './assets/icons/fairy.png',
-  floating_rock_1: './assets/sprites/floating_rock_1.png',
-  floating_rock_2: './assets/sprites/floating_rock_2.png',
-  floating_rock_3: './assets/sprites/floating_rock_3.png',
-  swordmaster_idle: './assets/sprites/swordmaster_idle.png',
-  swordmaster_slash: './assets/sprites/swordmaster_slash.png',
-  swordmaster_uppercut: './assets/sprites/swordmaster_uppercut.png',
-  swordmaster_thrust: './assets/sprites/swordmaster_thrust.png',
-  swordmaster_spin: './assets/sprites/swordmaster_spin.png',
-  coin_pixel: './assets/sprites/coin.png',
-  ink_splash: './assets/sprites/ink_splash.png',
-  hero_1: './assets/sprites/hero_1.png',
-  hero_2: './assets/sprites/hero_2.png',
-  hero_3: './assets/sprites/hero_3.png',
-  hero_4: './assets/sprites/hero_4.png',
-  hero_5: './assets/sprites/hero_5.png',
-  hero_6: './assets/sprites/hero_6.png',
-  hero_7: './assets/sprites/hero_7.png',
-  hero_8: './assets/sprites/hero_8.png',
-  hero_9: './assets/sprites/hero_9.png',
-  hero_10: './assets/sprites/hero_10.png',
-  hero_shadow_clone: './assets/sprites/hero_shadow_clone.png',
-  pet_fluffer: './assets/icons/pet_fluffer.png',
-  equip_weapon: './assets/icons/weapon.png',
-  equip_head: './assets/icons/head.png',
-  equip_charm: './assets/icons/charm.png',
+const BG_ASSET_PATHS = {
+  bg_stage_1: './assets/bg/stage_1_pine_forest.webp',
+  bg_stage_2: './assets/bg/stage_2_ukiyo_waves.webp',
+  bg_stage_3: './assets/bg/stage_3_flame_mountain.webp',
+  bg_stage_4: './assets/bg/stage_4_snow_torii.webp',
+  bg_stage_5: './assets/bg/stage_5_ink_palace.webp',
 };
 
-const GHOSTABLE_HEROES = new Set([
-  'swordmaster_idle',
-  'swordmaster_slash',
-  'swordmaster_uppercut',
-  'swordmaster_thrust',
-  'swordmaster_spin',
-]);
+const ATLAS_SPECS = {
+  titans: {
+    image: './assets/atlas/atlas_titans.webp',
+    json: './assets/atlas/atlas_titans.json',
+  },
+  mobs: {
+    image: './assets/atlas/atlas_mobs.webp',
+    json: './assets/atlas/atlas_mobs.json',
+  },
+  combat: {
+    image: './assets/atlas/atlas_combat.webp',
+    json: './assets/atlas/atlas_combat.json',
+  },
+};
 
-const FLASHABLE_MONSTERS = new Set([
-  'titan_wood_asura',
-  'titan_storm_asura',
-  'titan_flame_asura',
-  'titan_frost_asura',
-  'titan_chaos_god',
-  'asura_titan',
-  'tengu',
-  'minion',
-  'mob_c1_pine_goblin',
-  'mob_c1_bamboo_spirit',
-  'mob_c2_umibozu',
-  'mob_c2_wave_crab',
-  'mob_c3_lava_imp',
-  'mob_c3_cinder_oni',
-  'mob_c4_snow_demon',
-  'mob_c4_ice_fox',
-  'mob_c5_void_tengu',
-  'mob_c5_thunder_guard',
-  'mob_new_hyakume',
-  'mob_new_orochi',
-  'mob_new_kasa',
-  'mob_new_gashadokuro',
-  'mob_new_karakuri',
-  'chesterson',
-  'portar',
-  'manni_mana',
-]);
+const DERIVED_SUFFIXES = [
+  { suffix: '_flash', color: '#FFFDF8' },
+  { suffix: '_rim', color: '#FFBE3B' },
+  { suffix: '_ghost_red', color: '#E60023' },
+  { suffix: '_ghost_gold', color: '#FFD000' },
+  { suffix: '_ghost_dark', color: '#0D0D10' },
+];
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -161,44 +97,120 @@ function buildFlashCanvas(img, color = '#FFFDF8') {
   return canvas;
 }
 
+function sliceFrameToCanvas(entry) {
+  const { image, frame } = entry;
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.w;
+  canvas.height = frame.h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+  return canvas;
+}
+
 let preloadPromise = null;
 
 export function preloadAllAssets() {
   if (preloadPromise) return preloadPromise;
-  const entries = Object.entries(BATTLE_ASSET_PATHS).map(async ([key, src]) => {
-    try {
-      const img = await loadImage(src);
-      battleSpriteCache.set(key, img);
-      if (FLASHABLE_MONSTERS.has(key)) {
-        battleSpriteCache.set(`${key}_flash`, buildFlashCanvas(img, '#FFFDF8'));
-        battleSpriteCache.set(`${key}_rim`, buildFlashCanvas(img, '#FFBE3B'));
-      }
-      if (GHOSTABLE_HEROES.has(key)) {
-        battleSpriteCache.set(`${key}_ghost_red`, buildFlashCanvas(img, '#E60023'));
-        battleSpriteCache.set(`${key}_ghost_gold`, buildFlashCanvas(img, '#FFD000'));
-        battleSpriteCache.set(`${key}_ghost_dark`, buildFlashCanvas(img, '#0D0D10'));
-      }
-    } catch (err) {
-      console.warn(err.message);
-    }
-  });
 
-  // 预暖 UI 图标缓存（去重）
+  const tasks = [];
+
+  // 1. 仅拉取 3 张雪碧图合图 (JSON + WebP)
+  for (const [atlasKey, spec] of Object.entries(ATLAS_SPECS)) {
+    tasks.push(
+      (async () => {
+        try {
+          const [metaResp, img] = await Promise.all([
+            fetch(spec.json),
+            loadImage(spec.image),
+          ]);
+          if (!metaResp.ok) {
+            throw new Error(`Failed to load atlas metadata: ${spec.json} (HTTP ${metaResp.status})`);
+          }
+          const meta = await metaResp.json();
+          atlasImages.set(atlasKey, img);
+          const frames = meta?.frames ?? {};
+          for (const [spriteKey, info] of Object.entries(frames)) {
+            if (info?.frame) {
+              atlasFrames.set(spriteKey, {
+                atlasKey,
+                image: img,
+                frame: info.frame,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn(err.message);
+        }
+      })()
+    );
+  }
+
+  // 2. 拉取 5 张章节 WebP 背景图
+  for (const [key, src] of Object.entries(BG_ASSET_PATHS)) {
+    tasks.push(
+      loadImage(src)
+        .then((img) => {
+          battleSpriteCache.set(key, img);
+        })
+        .catch((err) => {
+          console.warn(err.message);
+        })
+    );
+  }
+
+  // 3. 并行预暖 UI 图标缓存（去重，不阻塞战斗首帧渲染管线像素烘烤）
   const uniqueIconUrls = new Set(Object.values(REF_ICON_PATHS));
   for (const src of uniqueIconUrls) {
-    entries.push(
+    tasks.push(
       loadImage(src).catch((err) => {
         console.warn(err.message);
       })
     );
   }
 
-  preloadPromise = Promise.all(entries);
+  preloadPromise = Promise.all(tasks);
   return preloadPromise;
 }
 
+export function getAtlasImages() {
+  return atlasImages;
+}
+
+export function getAtlasFrames() {
+  return atlasFrames;
+}
+
+export function getAtlasFrame(key) {
+  return atlasFrames.get(key) ?? null;
+}
+
 export function getBattleSprite(key) {
-  return battleSpriteCache.get(key) ?? null;
+  if (!key) return null;
+  if (battleSpriteCache.has(key)) {
+    return battleSpriteCache.get(key);
+  }
+
+  // 按需懒生成派生白闪/描边/残影（仅 Canvas2D 回退时触发，WebGL2 主路径零 CPU 烘烤）
+  for (const { suffix, color } of DERIVED_SUFFIXES) {
+    if (key.endsWith(suffix)) {
+      const baseKey = key.slice(0, -suffix.length);
+      const base = getBattleSprite(baseKey);
+      if (!base || typeof document === 'undefined') return null;
+      const derived = buildFlashCanvas(base, color);
+      battleSpriteCache.set(key, derived);
+      return derived;
+    }
+  }
+
+  // 按需懒切片雪碧图帧（用于 #fx-overlay-canvas 铜钱与 Canvas2D 回退）
+  const entry = atlasFrames.get(key);
+  if (entry && typeof document !== 'undefined') {
+    const sliced = sliceFrameToCanvas(entry);
+    battleSpriteCache.set(key, sliced);
+    return sliced;
+  }
+
+  return null;
 }
 
 export const MONSTER_VARIANT_STYLES = {
@@ -251,8 +263,7 @@ function buildVariantCanvas(img, variantId) {
     let tg;
     let tb;
     if (variantId === 'shadow') {
-      // P5 阴影怪质感：深曜黑身躯 + 高反差猩红高光与瞳纹
-      if (sat > 55 && lum > 95 || lum > 196) {
+      if ((sat > 55 && lum > 95) || lum > 196) {
         const boost = Math.min(1.25, 0.72 + lumNorm * 0.58);
         tr = hr * boost;
         tg = hg * boost;
