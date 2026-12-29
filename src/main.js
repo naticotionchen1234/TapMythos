@@ -519,19 +519,28 @@ async function bootstrap() {
     const fireActive = (state.skills?.fire_sword?.activeRemaining ?? 0) > 0;
     const slashStyle = options.slashStyle ?? (isDeadlyCrit ? 'deadly' : (fireActive ? 'fire' : 'normal'));
 
-    const slashDir = renderer.triggerSwordmasterLunge();
+    const strikeInfo = renderer.triggerSwordmasterLunge({
+      fromClone: options.slashStyle === 'shadow',
+      isCrit,
+      isDeadlyCrit,
+      forcePattern: options.slashStyle === 'heavenly' ? 'heavenly' : null,
+    });
+    const slashDir = strikeInfo.dir;
     renderer.triggerMonsterHit(slashDir);
-    vfx.spawnSlash(hitX, hitY, isCrit || isDeadlyCrit, isFever, slashDir, slashStyle);
+    vfx.spawnSlash(hitX, hitY, isCrit || isDeadlyCrit, isFever, slashDir, slashStyle, strikeInfo);
     if (isDeadlyCrit) {
       vfx.spawnDeadlyBurst(hitX, hitY);
     } else {
       vfx.spawnStarburst(hitX, hitY, isCrit, isFever);
     }
-    vfx.spawnHitParticles(hitX, hitY, isCrit || isDeadlyCrit, isFever);
-    if (isCrit || isDeadlyCrit) {
+    vfx.spawnHitParticles(hitX, hitY, isCrit || isDeadlyCrit, isFever, strikeInfo.pattern);
+    if (isCrit || isDeadlyCrit || strikeInfo.isFinisher) {
       vfx.spawnShockwave(hitX, hitY, true, false);
-      vfx.spawnInkStamp(hitX, hitY + 14, true);
+      vfx.spawnInkStamp(hitX, hitY + 14, true, slashDir);
       vfx.triggerCritFlash();
+      if (typeof vfx.spawnImpactFrame === 'function') {
+        vfx.spawnImpactFrame(hitX, hitY, isDeadlyCrit || strikeInfo.isFinisher);
+      }
     }
 
     const label = isDeadlyCrit ? formatBigNumber(damage, fmt) : formatBigNumber(damage, fmt);
@@ -543,7 +552,7 @@ async function bootstrap() {
       isFever,
       isDeadlyCrit ? { color: '#FFE478', tag: '致命一击!', sizeMult: 1.18 } : (options.tag ? { tag: options.tag, color: '#FFE478', sizeMult: 1.22 } : null)
     );
-    vfx.triggerShake(options.slashStyle === 'heavenly' ? 8 : (isCrit || isDeadlyCrit ? 6 : 1.5));
+    vfx.triggerShake(options.slashStyle === 'heavenly' ? 8 : (strikeInfo.isFinisher ? 6.5 : (isCrit || isDeadlyCrit ? 6 : 1.8)));
     if (!options.silent) {
       if (isDeadlyCrit) audio.playDeadlyCrit(isFever);
       else audio.playTap(isCrit, isFever);
@@ -745,6 +754,7 @@ async function bootstrap() {
   let shadowCloneAcc = 0;
   let foxAutoTapAcc = 0;
   let heroAttackAcc = 0;
+  let heroAttackCursor = 0;
   let heroDmgShowAcc = 0;
 
   let lastAutoSave = performance.now();
@@ -848,7 +858,7 @@ async function bootstrap() {
       }
     }
 
-    // 4. 伙伴自动协战攻击（攻速受战吼号令 ×2 加成）
+    // 4. 伙伴自动协战攻击（攻速受战吼号令 ×2 加成，全员轮番出击）
     const totalHeroDps = getHeroTotalDps(state, data.heroes, mults.heroDpsMult);
     if (totalHeroDps.gt(0)) {
       heroAttackAcc += dt * mults.skillHeroSpeedMult;
@@ -859,7 +869,15 @@ async function bootstrap() {
         let dmg = totalHeroDps.mul(interval);
         if (state.isBoss) dmg = dmg.mul(mults.bossDmgMult);
         const hiredIds = data.heroes.filter((h) => (state.heroes[h.id] ?? 0) > 0).map((h) => h.id);
-        renderer.triggerHeroAttack(hiredIds.slice(0, 4), heroRoleById);
+        const wave = [];
+        const pickCount = Math.min(4, hiredIds.length);
+        for (let k = 0; k < pickCount; k++) {
+          wave.push(hiredIds[(heroAttackCursor + k) % hiredIds.length]);
+        }
+        if (hiredIds.length > 0) {
+          heroAttackCursor = (heroAttackCursor + pickCount) % hiredIds.length;
+        }
+        renderer.triggerHeroAttack(wave, heroRoleById);
         const titanCenter = renderer.getTitanCssCenter();
         const res = applyDamageWithSplash(state, dmg, mults, config, data.themes, { allowBossSplash: false });
         if (res.killedCount > 0) {

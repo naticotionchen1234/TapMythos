@@ -14,6 +14,99 @@ const COMPANION_SLOTS = [
   { id: 10, xRatio: 0.88, yRatio: 0.70, size: 44 },
 ];
 
+// 主角 5 姿态校准表：按实际躯干像素高度（dark_h）归一化，保证动作切换时人物头身比例完全一致
+const SWORDMASTER_POSES = {
+  swordmaster_idle: { heightRatio: 0.24, footPad: 0.025, anchorBiasX: 0 },
+  swordmaster_slash: { heightRatio: 0.265, footPad: 0.030, anchorBiasX: -2 },
+  swordmaster_uppercut: { heightRatio: 0.26, footPad: 0.022, anchorBiasX: 2 },
+  swordmaster_thrust: { heightRatio: 0.215, footPad: 0.036, anchorBiasX: -4 },
+  swordmaster_spin: { heightRatio: 0.24, footPad: 0.033, anchorBiasX: 0 },
+};
+
+// 5 段连招编舞（无缝衔接不断招，含左右换位、突刺、抛物线跃劈与双段十字终结）
+const COMBO_MOVES = [
+  {
+    pattern: 'cleave_down',
+    key: 'swordmaster_slash',
+    duration: 0.25,
+    facing: 1,
+    startX: -14,
+    peakX: -26,
+    endX: -8,
+    startY: 0,
+    peakY: -28,
+    endY: 0,
+    tilt: 0.10,
+    ghostTints: ['red', 'gold'],
+    ghostStep: 0.065,
+    isFinisher: false,
+  },
+  {
+    pattern: 'uppercut_up',
+    key: 'swordmaster_uppercut',
+    duration: 0.26,
+    facing: -1,
+    startX: 10,
+    peakX: 38,
+    endX: 14,
+    startY: 5,
+    peakY: -26,
+    endY: 0,
+    tilt: -0.12,
+    ghostTints: ['gold', 'red'],
+    ghostStep: 0.065,
+    isFinisher: false,
+  },
+  {
+    pattern: 'pierce_thrust',
+    key: 'swordmaster_thrust',
+    duration: 0.24,
+    facing: 1,
+    startX: -36,
+    peakX: 14,
+    endX: -6,
+    startY: 4,
+    peakY: -34,
+    endY: 0,
+    tilt: 0.05,
+    ghostTints: ['red', 'gold'],
+    ghostStep: 0.06,
+    isFinisher: false,
+  },
+  {
+    pattern: 'aerial_ring',
+    key: 'swordmaster_spin',
+    duration: 0.32,
+    facing: 1,
+    isAerial: true,
+    startX: -20,
+    peakX: 26,
+    endX: 8,
+    jumpHeight: 62,
+    ghostTints: ['gold', 'red', 'dark'],
+    ghostStep: 0.07,
+    isFinisher: false,
+  },
+  {
+    pattern: 'cross_x',
+    key: 'swordmaster_slash',
+    keyPhase2: 'swordmaster_uppercut',
+    duration: 0.34,
+    facing: 1,
+    facingPhase2: -1,
+    isFinisher: true,
+    startX: -48,
+    peakX: 46,
+    endX: 10,
+    startY: -26,
+    peakY: -44,
+    endY: 0,
+    tilt: 0.14,
+    ghostTints: ['red', 'dark', 'gold', 'red'],
+    ghostStep: 0.055,
+  },
+];
+
 const THEME_LIGHTING = {
   1: { vig: 'rgba(13, 10, 12, 0.22)', bossVig: 'rgba(42, 6, 12, 0.36)', rayColor: 'rgba(255, 198, 92, 0.11)', brazierColor: 'rgba(255, 152, 32, 0.34)', cloud: '#4A2B22', mist: '#C4683A', tint: null, monsterFilter: 'none' },
   2: { vig: 'rgba(8, 16, 28, 0.24)', bossVig: 'rgba(18, 10, 36, 0.38)', rayColor: 'rgba(0, 229, 255, 0.10)', brazierColor: 'rgba(255, 196, 0, 0.26)', cloud: '#1D3C58', mist: '#48A8D8', tint: 'rgba(0, 110, 180, 0.06)', monsterFilter: 'none' },
@@ -381,7 +474,24 @@ export class BattleRenderer {
     this.lungeTime = 0;
     this.slashDir = 1;
     this.attackIndex = 0;
-    this.attackKeys = ['swordmaster_slash', 'swordmaster_thrust', 'swordmaster_spin'];
+    this.attackKeys = ['swordmaster_slash', 'swordmaster_uppercut', 'swordmaster_thrust', 'swordmaster_spin'];
+    this.comboStep = -1;
+    this.comboResetTimer = 0;
+    this.aerialCycle = 1;
+    this.actionTimer = 0;
+    this.actionDuration = 0;
+    this.currentMove = null;
+    this.smOffsetX = 0;
+    this.smOffsetY = 0;
+    this.smLastKey = 'swordmaster_idle';
+    this.smLastFacing = 1;
+    this.smAfterimages = [];
+    this.smGhostAcc = 0;
+    this.smGhostIdx = 0;
+    this.hitstopTimer = 0;
+    this.smIdleSparkAcc = 0;
+    this.cloneStrikeFlash = 0;
+
     this.heroAttackTimers = new Map();
     this.petBlastTime = 0;
     this.midasSparkAcc = 0;
@@ -507,22 +617,99 @@ export class BattleRenderer {
   triggerHeroAttack(heroIds = [], roleById = null) {
     const titan = this.getTitanCssCenter();
     for (const id of heroIds) {
-      this.heroAttackTimers.set(Number(id), 0.16);
-      const slot = COMPANION_SLOTS.find((s) => s.id === Number(id));
+      const hid = Number(id);
+      const role = roleById?.get(hid) ?? 'melee';
+      this.heroAttackTimers.set(hid, { rem: 0.28, dur: 0.28, role });
+      const slot = COMPANION_SLOTS.find((s) => s.id === hid);
       if (slot && this.vfx) {
         const fx = this.cssWidth * slot.xRatio;
         const fy = this.cssHeight * slot.yRatio - 18;
-        const role = roleById?.get(Number(id)) ?? 'melee';
-        this.vfx.spawnCompanionBolt(fx, fy, titan.x, titan.y, role);
+        this.vfx.spawnCompanionBolt(fx, fy, titan.x, titan.y, role, hid);
       }
     }
   }
 
-  triggerSwordmasterLunge() {
-    this.lungeTime = 0.08;
-    this.slashDir = -this.slashDir;
-    this.attackIndex = (this.attackIndex + 1) % this.attackKeys.length;
-    return this.slashDir;
+  pushSwordmasterAfterimage(key, x, y, facing, rot, sx, sy, tint = 'red', life = 0.19) {
+    if (this.smAfterimages.length >= 10) {
+      this.smAfterimages.shift();
+    }
+    this.smAfterimages.push({ key, x, y, facing, rot, sx, sy, tint, age: 0, life });
+  }
+
+  triggerSwordmasterLunge(opts = {}) {
+    const anchorX = this.cssWidth * 0.5;
+    const anchorBottomY = this.cssHeight * 0.90;
+
+    if (opts.fromClone) {
+      this.cloneStrikeFlash = 0.16;
+      const cloneX = anchorX + Math.cos(this.time * 3.8) * 56;
+      const cloneY = this.cssHeight * 0.79 + Math.sin(this.time * 7.6) * 8 - 28;
+      return {
+        dir: Math.cos(this.time * 3.8) > 0 ? -1 : 1,
+        pattern: 'shadow',
+        comboStep: Math.max(0, this.comboStep),
+        originX: cloneX,
+        originY: cloneY,
+        isFinisher: false,
+      };
+    }
+
+    // 在上一帧位置留下一道残影，保证连点瞬移有连贯轨迹感
+    if (this.smLastKey) {
+      const tint = this.comboStep % 2 === 0 ? 'gold' : 'red';
+      this.pushSwordmasterAfterimage(
+        this.smLastKey,
+        anchorX + this.smOffsetX,
+        anchorBottomY + this.smOffsetY,
+        this.smLastFacing,
+        0,
+        1,
+        1,
+        tint,
+        0.16
+      );
+    }
+
+    if (this.comboResetTimer <= 0) {
+      this.comboStep = 0;
+    } else {
+      this.comboStep = (this.comboStep + 1) % COMBO_MOVES.length;
+    }
+    this.comboResetTimer = 1.15;
+
+    const baseMove = COMBO_MOVES[this.comboStep];
+    let facing = baseMove.facing;
+    if (baseMove.isAerial) {
+      facing = this.aerialCycle;
+      this.aerialCycle = -this.aerialCycle;
+    }
+    const move = { ...baseMove, facing };
+    this.currentMove = move;
+    this.actionDuration = move.duration;
+    this.actionTimer = move.duration;
+    this.lungeTime = move.duration;
+    this.smGhostAcc = 0;
+    this.smGhostIdx = 0;
+    this.slashDir = move.facing;
+    this.attackIndex = this.comboStep;
+
+    if (opts.isCrit || opts.isDeadlyCrit || move.isFinisher) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, move.isFinisher ? 0.032 : 0.022);
+    }
+
+    // 突刺/跃劈起步地面扬尘
+    if (this.vfx && (move.pattern === 'pierce_thrust' || move.pattern === 'aerial_ring')) {
+      this.vfx.emitBossEmbers(anchorX + this.smOffsetX, anchorBottomY - 6, '#F2E7CF', 2, true);
+    }
+
+    return {
+      dir: move.facing,
+      pattern: opts.forcePattern ?? move.pattern,
+      comboStep: this.comboStep,
+      originX: anchorX + move.peakX,
+      originY: anchorBottomY + (move.peakY ?? -30) - 42,
+      isFinisher: Boolean(move.isFinisher),
+    };
   }
 
   triggerMonsterHit(dir = 1) {
@@ -531,7 +718,7 @@ export class BattleRenderer {
     this.hitBounceTime = 0.14;
     this.weakpointFlare = 0.16;
     this.jitterTime = 0.11;
-    this.recoilAngle = (dir >= 0 ? 1 : -1) * 0.042;
+    this.recoilAngle = (dir >= 0 ? 1 : -1) * 0.048;
   }
 
   triggerMonsterEntrance(isBossSlam = false) {
@@ -547,21 +734,51 @@ export class BattleRenderer {
   }
 
   render(dt) {
-    this.time += dt;
+    // 打击顿帧（Hitstop）：角色/怪物微慢放定格，粒子与震屏保持凌厉
+    let animDt = dt;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      animDt = dt * 0.18;
+    }
+
+    this.time += animDt;
     if (this.flashTime > 0) this.flashTime = Math.max(0, this.flashTime - dt);
     if (this.rimFlashTime > 0) this.rimFlashTime = Math.max(0, this.rimFlashTime - dt);
-    if (this.hitBounceTime > 0) this.hitBounceTime = Math.max(0, this.hitBounceTime - dt);
+    if (this.hitBounceTime > 0) this.hitBounceTime = Math.max(0, this.hitBounceTime - animDt);
     if (this.weakpointFlare > 0) this.weakpointFlare = Math.max(0, this.weakpointFlare - dt);
     if (this.jitterTime > 0) this.jitterTime = Math.max(0, this.jitterTime - dt);
     if (this.popInTime > 0) this.popInTime = Math.max(0, this.popInTime - dt);
-    if (this.lungeTime > 0) this.lungeTime = Math.max(0, this.lungeTime - dt);
+    if (this.cloneStrikeFlash > 0) this.cloneStrikeFlash = Math.max(0, this.cloneStrikeFlash - dt);
+    if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
+    if (this.actionTimer > 0) {
+      this.actionTimer = Math.max(0, this.actionTimer - animDt);
+      this.lungeTime = this.actionTimer;
+      if (this.actionTimer <= 0) {
+        this.currentMove = null;
+      }
+    } else {
+      this.lungeTime = 0;
+      const damp = Math.pow(0.0005, dt);
+      this.smOffsetX *= damp;
+      this.smOffsetY *= damp;
+      if (Math.abs(this.smOffsetX) < 0.2) this.smOffsetX = 0;
+      if (Math.abs(this.smOffsetY) < 0.2) this.smOffsetY = 0;
+    }
+
+    for (let i = this.smAfterimages.length - 1; i >= 0; i--) {
+      this.smAfterimages[i].age += dt;
+      if (this.smAfterimages[i].age >= this.smAfterimages[i].life) {
+        this.smAfterimages.splice(i, 1);
+      }
+    }
+
     if (this.petBlastTime > 0) this.petBlastTime = Math.max(0, this.petBlastTime - dt);
     this.recoilAngle *= Math.pow(0.002, dt);
 
-    for (const [id, rem] of this.heroAttackTimers.entries()) {
-      const next = rem - dt;
+    for (const [id, info] of this.heroAttackTimers.entries()) {
+      const next = info.rem - animDt;
       if (next <= 0) this.heroAttackTimers.delete(id);
-      else this.heroAttackTimers.set(id, next);
+      else info.rem = next;
     }
 
     if (this.slamTime > 0) {
@@ -664,8 +881,8 @@ export class BattleRenderer {
       this.drawPetFluffer(ctx, cw, ch, state);
     }
 
-    // 8. 前景石崖站台上的浪人剑圣（~24% 屏高，HD-2D 主角比例）
-    this.drawSwordmaster(ctx, cw * 0.5, ch * 0.90, state);
+    // 8. 前景石崖站台上的浪人剑圣（~24% 屏高，5 段连招位移动画 + 残影）
+    this.drawSwordmaster(ctx, cw * 0.5, ch * 0.90, state, dt);
 
     ctx.restore();
 
@@ -677,11 +894,14 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 10. 狂热态鎏金四边 & 暴击赤金边缘闪光
+    // 10. 狂热态鎏金四边、暴击 2 帧冲击闪帧 & 边缘闪光
     if (state.fever.active) {
       this.drawFeverVignette(ctx, this.canvas.width, this.canvas.height, dpr);
     }
     if (this.vfx) {
+      if (typeof this.vfx.renderImpactFrames === 'function') {
+        this.vfx.renderImpactFrames(ctx, cw, ch, dpr);
+      }
       this.vfx.renderCritEdgeFlash(ctx, this.canvas.width, this.canvas.height, dpr);
     }
 
@@ -1203,6 +1423,8 @@ export class BattleRenderer {
 
   drawCompanions(ctx, cw, ch, state) {
     const warCryActive = (state.skills?.war_cry?.activeRemaining ?? 0) > 0;
+    const titan = this.getTitanCssCenter();
+
     for (const slot of COMPANION_SLOTS) {
       const lv = state.heroes?.[slot.id] ?? 0;
       if (lv <= 0) continue;
@@ -1214,17 +1436,106 @@ export class BattleRenderer {
       const dh = slot.size;
       const dw = (iw / ih) * dh;
 
-      const atkRem = this.heroAttackTimers.get(slot.id) ?? 0;
-      const lungeY = atkRem > 0 ? -(atkRem / 0.16) * 8 : 0;
-      const bobY = Math.sin(this.time * 3.6 + slot.id * 1.1) * 2.2;
-      const cx = cw * slot.xRatio;
-      const bottomY = ch * slot.yRatio + bobY + lungeY;
+      const baseX = cw * slot.xRatio;
+      const baseY = ch * slot.yRatio;
+      const isRightSide = slot.xRatio > 0.55;
+      const facing = isRightSide ? -1 : 1;
+
+      // 错峰待机呼吸与微摆
+      const breath = Math.sin(this.time * 3.5 + slot.id * 1.15);
+      const swayX = Math.sin(this.time * 1.85 + slot.id * 0.9) * 2.0;
+      let scaleX = 1 - 0.018 * breath;
+      let scaleY = 1 + 0.032 * breath;
+      let ox = swayX;
+      let oy = Math.sin(this.time * 3.2 + slot.id * 1.1) * 1.6;
+      let rot = 0;
+      let trailX = 0;
+      let trailY = 0;
+      let trailAlpha = 0;
+      let castRingAlpha = 0;
+      let castRingCol = '#00E5FF';
+
+      const atk = this.heroAttackTimers.get(slot.id);
+      if (atk && atk.rem > 0) {
+        const p = 1 - atk.rem / atk.dur; // 0 -> 1
+        const dx = titan.x - baseX;
+        const dy = (titan.y + 38) - baseY;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const ux = dx / dist;
+        const uy = dy / dist;
+
+        if (atk.role === 'melee' || atk.role === 'all') {
+          let lungeDist = 0;
+          if (p < 0.18) {
+            // 蓄力微后撤
+            lungeDist = -6 * (p / 0.18);
+            scaleX *= 1.04;
+            scaleY *= 0.94;
+          } else if (p < 0.45) {
+            // 爆发朝 Boss 定向突进 26px
+            const dashT = (p - 0.18) / 0.27;
+            const ease = 1 - Math.pow(1 - dashT, 3);
+            lungeDist = -6 + 32 * ease;
+            scaleX *= 1.09;
+            scaleY *= 0.93;
+            trailX = -ux * 11 * ease;
+            trailY = -uy * 11 * ease;
+            trailAlpha = 0.34 * (1 - dashT * 0.3);
+          } else {
+            // 回位缓冲
+            const recT = (p - 0.45) / 0.55;
+            const ease = 1 - Math.pow(1 - recT, 2);
+            lungeDist = 26 * (1 - ease);
+            trailX = -ux * 7 * (1 - ease);
+            trailY = -uy * 7 * (1 - ease);
+            trailAlpha = 0.2 * (1 - recT);
+          }
+          ox += ux * lungeDist;
+          oy += uy * lungeDist;
+          rot = (facing * (lungeDist / 26)) * 0.22;
+        } else {
+          // 远程 / 法术：下蹲蓄能 -> 反向后坐力 10px + 脚底光阵脉冲
+          let recoilDist = 0;
+          if (p < 0.22) {
+            const cT = p / 0.22;
+            scaleY *= 1 - 0.08 * cT;
+            scaleX *= 1 + 0.05 * cT;
+            castRingAlpha = 0.85 * cT;
+          } else {
+            const rT = (p - 0.22) / 0.78;
+            const kick = Math.sin(Math.min(1, rT * 2.2) * Math.PI);
+            recoilDist = 10 * kick * (1 - rT * 0.65);
+            rot = -facing * 0.14 * kick * (1 - rT * 0.6);
+            castRingAlpha = (1 - rT) * 0.9;
+          }
+          ox -= ux * recoilDist;
+          oy -= uy * recoilDist * 0.5;
+          castRingCol = slot.id === 2 || slot.id === 7 ? '#FFD000' : (slot.id === 5 ? '#E60023' : '#00E5FF');
+        }
+      }
+
+      const cx = baseX + ox;
+      const bottomY = baseY + oy;
 
       ctx.save();
+      // 脚下接触阴影（随位移跟随缩放）
+      const shadowScale = Math.max(0.55, 1 - Math.abs(oy) / 70);
       ctx.fillStyle = 'rgba(10, 10, 14, 0.56)';
       ctx.beginPath();
-      ctx.ellipse(cx, ch * slot.yRatio + 1, dw * 0.36, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, baseY + 1, dw * 0.36 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // 远程 / 法术施法脚底能量环
+      if (castRingAlpha > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = castRingAlpha;
+        ctx.strokeStyle = castRingCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY, dw * 0.52, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (warCryActive) {
         const pulse = 0.8 + 0.2 * Math.sin(this.time * 10 + slot.id);
@@ -1238,11 +1549,20 @@ export class BattleRenderer {
         ctx.fill();
       }
 
-      ctx.translate(cx, bottomY);
-      // 右侧伙伴微朝内镜像，形成半圆合围态势
-      if (slot.xRatio > 0.55) {
-        ctx.scale(-1, 1);
+      // 近战突进残影
+      if (trailAlpha > 0.04) {
+        ctx.save();
+        ctx.globalAlpha = trailAlpha;
+        ctx.translate(cx + trailX, bottomY + trailY);
+        ctx.rotate(rot * 0.8);
+        ctx.scale(facing * scaleX, scaleY);
+        ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
+        ctx.restore();
       }
+
+      ctx.translate(cx, bottomY);
+      ctx.rotate(rot);
+      ctx.scale(facing * scaleX, scaleY);
       ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
       ctx.restore();
     }
@@ -1253,32 +1573,40 @@ export class BattleRenderer {
     if (!img) return;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
-    const dh = this.cssHeight * 0.16;
+    const dh = this.cssHeight * 0.165;
     const dw = (iw / ih) * dh;
 
-    const orbitX = cw * 0.5 + Math.cos(this.time * 3.8) * 56;
-    const orbitY = ch * 0.79 + Math.sin(this.time * 7.6) * 8;
+    const flashP = this.cloneStrikeFlash > 0 ? this.cloneStrikeFlash / 0.16 : 0;
+    const orbitX = cw * 0.5 + Math.cos(this.time * 3.8) * 58;
+    const orbitY = ch * 0.79 + Math.sin(this.time * 7.6) * 8 - flashP * 14;
+    const facing = Math.cos(this.time * 3.8) > 0 ? -1 : 1;
 
     ctx.save();
-    // 残影尾迹
-    const ghostX = cw * 0.5 + Math.cos(this.time * 3.8 - 0.32) * 56;
-    const ghostY = ch * 0.79 + Math.sin(this.time * 7.6 - 0.32) * 8;
-    ctx.globalAlpha = 0.28;
-    ctx.drawImage(img, ghostX - dw * 0.5, ghostY - dh, dw, dh);
+    // 双层残影尾迹
+    for (let g = 2; g >= 1; g--) {
+      const ghostX = cw * 0.5 + Math.cos(this.time * 3.8 - g * 0.24) * 58;
+      const ghostY = ch * 0.79 + Math.sin(this.time * 7.6 - g * 0.24) * 8;
+      ctx.save();
+      ctx.globalAlpha = g === 1 ? 0.34 : 0.18;
+      ctx.translate(ghostX, ghostY);
+      ctx.scale(facing, 1);
+      ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
+      ctx.restore();
+    }
 
-    // 紫墨光环
-    ctx.globalAlpha = 0.86;
-    const pg = ctx.createRadialGradient(orbitX, orbitY - dh * 0.45, 4, orbitX, orbitY - dh * 0.45, dh * 0.72);
-    pg.addColorStop(0, 'rgba(215, 178, 255, 0.55)');
-    pg.addColorStop(0.55, 'rgba(155, 77, 255, 0.36)');
+    // 紫红魔气光环
+    ctx.globalAlpha = 0.88;
+    const pg = ctx.createRadialGradient(orbitX, orbitY - dh * 0.45, 4, orbitX, orbitY - dh * 0.45, dh * (0.72 + flashP * 0.25));
+    pg.addColorStop(0, flashP > 0 ? 'rgba(255, 208, 0, 0.65)' : 'rgba(215, 178, 255, 0.55)');
+    pg.addColorStop(0.55, flashP > 0 ? 'rgba(230, 0, 35, 0.48)' : 'rgba(155, 77, 255, 0.36)');
     pg.addColorStop(1, 'rgba(155, 77, 255, 0)');
     ctx.fillStyle = pg;
     ctx.beginPath();
-    ctx.arc(orbitX, orbitY - dh * 0.45, dh * 0.72, 0, Math.PI * 2);
+    ctx.arc(orbitX, orbitY - dh * 0.45, dh * (0.72 + flashP * 0.25), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.translate(orbitX, orbitY);
-    if (Math.cos(this.time * 3.8) > 0) ctx.scale(-1, 1);
+    ctx.scale(facing * (1 + flashP * 0.08), 1 - flashP * 0.04);
     ctx.drawImage(img, -dw * 0.5, -dh, dw, dh);
     ctx.restore();
   }
@@ -1385,48 +1713,214 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawSwordmaster(ctx, anchorX, anchorBottomY, state) {
-    const isLunging = this.lungeTime > 0;
-    const key = isLunging ? this.attackKeys[this.attackIndex] : 'swordmaster_idle';
+  drawSwordmaster(ctx, anchorX, anchorBottomY, state, dt = 0.016) {
+    let key = 'swordmaster_idle';
+    let facing = 1;
+    let rot = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let drawX = anchorX + this.smOffsetX;
+    let drawY = anchorBottomY + this.smOffsetY;
+    let shadowX = drawX;
+    let heightOffGround = 0;
+
+    if (this.currentMove && this.actionTimer > 0) {
+      const m = this.currentMove;
+      const p = Math.min(1, Math.max(0, 1 - this.actionTimer / Math.max(0.01, this.actionDuration)));
+      key = m.key;
+      facing = m.facing;
+
+      if (m.pattern === 'cross_x') {
+        // 第 5 段终结连斩：双段瞬闪十字 X 斩
+        if (p < 0.45) {
+          const t = p / 0.45;
+          const ease = 1 - Math.pow(1 - t, 3);
+          this.smOffsetX = m.startX + (m.peakX * 0.25 - m.startX) * ease;
+          this.smOffsetY = m.startY + (m.peakY - m.startY) * ease;
+          rot = 0.16 * Math.sin(t * Math.PI);
+          scaleX = 1.09;
+          scaleY = 0.93;
+        } else {
+          key = m.keyPhase2;
+          facing = m.facingPhase2;
+          const t = (p - 0.45) / 0.55;
+          if (t < 0.42) {
+            const dash = 1 - Math.pow(1 - t / 0.42, 3);
+            this.smOffsetX = m.peakX * 0.25 + (m.peakX - m.peakX * 0.25) * dash;
+            this.smOffsetY = m.peakY + (m.peakY * 0.45 - m.peakY) * dash;
+            rot = -0.15 * (1 - dash * 0.4);
+            scaleX = 1.11;
+            scaleY = 0.92;
+          } else {
+            const rec = (t - 0.42) / 0.58;
+            const easeOut = 1 - Math.pow(1 - rec, 2);
+            this.smOffsetX = m.peakX + (m.endX - m.peakX) * easeOut;
+            this.smOffsetY = m.peakY * 0.45 * (1 - easeOut);
+            const sq = Math.sin(rec * Math.PI);
+            scaleX = 1 + 0.08 * sq;
+            scaleY = 1 - 0.08 * sq;
+          }
+        }
+        heightOffGround = Math.max(0, -this.smOffsetY);
+      } else if (m.isAerial) {
+        // 第 4 段：凌空抛物线跃劈 + 落地压扁缓冲
+        const ease = 1 - Math.pow(1 - p, 2);
+        this.smOffsetX = m.startX + (m.peakX - m.startX) * Math.min(1, p * 1.15);
+        if (p > 0.78) {
+          const rec = (p - 0.78) / 0.22;
+          this.smOffsetX = m.peakX + (m.endX - m.peakX) * rec;
+          const sq = Math.sin(rec * Math.PI);
+          scaleX = 1 + 0.11 * sq;
+          scaleY = 1 - 0.12 * sq;
+        }
+        const airY = Math.sin(p * Math.PI) * m.jumpHeight;
+        this.smOffsetY = -airY;
+        heightOffGround = airY;
+        rot = facing * Math.sin(p * Math.PI * 2) * 0.22;
+        if (p < 0.78) {
+          scaleX = 1.03;
+          scaleY = 1.04 - 0.06 * ease;
+        }
+      } else {
+        // 第 1 / 2 / 3 段：蓄势 -> 爆发突进 -> 持招定格 -> 弹性回落
+        if (p < 0.16) {
+          const t = p / 0.16;
+          this.smOffsetX = m.startX * t;
+          this.smOffsetY = m.startY * t;
+          scaleX = 1 + 0.04 * t;
+          scaleY = 1 - 0.05 * t;
+          rot = -facing * 0.05 * t;
+        } else if (p < 0.42) {
+          const t = (p - 0.16) / 0.26;
+          const ease = 1 - Math.pow(1 - t, 3);
+          this.smOffsetX = m.startX + (m.peakX - m.startX) * ease;
+          this.smOffsetY = m.startY + (m.peakY - m.startY) * ease;
+          rot = facing * m.tilt * ease;
+          if (m.pattern === 'pierce_thrust') {
+            scaleX = 1.13;
+            scaleY = 0.91;
+          } else {
+            scaleX = 1.06;
+            scaleY = 0.95;
+          }
+        } else if (p < 0.68) {
+          // 挥砍定格张力，确保肉眼清晰读出每一招姿态
+          const t = (p - 0.42) / 0.26;
+          this.smOffsetX = m.peakX + (m.endX - m.peakX) * (t * 0.18);
+          this.smOffsetY = m.peakY * (1 - t * 0.12);
+          rot = facing * m.tilt * (1 - t * 0.3);
+          const settle = Math.sin(t * Math.PI);
+          scaleX = 1 + 0.05 * settle;
+          scaleY = 1 - 0.05 * settle;
+        } else {
+          const t = (p - 0.68) / 0.32;
+          const ease = 1 - Math.pow(1 - t, 2);
+          this.smOffsetX = m.peakX + (m.endX - m.peakX) * (0.18 + 0.82 * ease);
+          this.smOffsetY = m.peakY * 0.88 * (1 - ease);
+          rot = facing * m.tilt * 0.7 * (1 - ease);
+          const sq = Math.sin(t * Math.PI);
+          scaleX = 1 + 0.05 * sq;
+          scaleY = 1 - 0.05 * sq;
+        }
+        heightOffGround = Math.max(0, -this.smOffsetY);
+      }
+
+      drawX = anchorX + this.smOffsetX;
+      drawY = anchorBottomY + this.smOffsetY;
+      shadowX = drawX;
+
+      // 沿途自动掉落红/金/黑残影
+      this.smGhostAcc += dt;
+      if (this.smGhostAcc >= m.ghostStep && this.smGhostIdx < m.ghostTints.length) {
+        this.smGhostAcc = 0;
+        const tint = m.ghostTints[this.smGhostIdx++];
+        this.pushSwordmasterAfterimage(key, drawX, drawY, facing, rot, scaleX, scaleY, tint, m.isFinisher ? 0.24 : 0.19);
+      }
+    } else {
+      // 活态待机：明显呼吸起伏 + 重心左右微摆 + 刀尖金色流光微粒
+      const breath = Math.sin(this.time * 3.4);
+      const sway = Math.sin(this.time * 1.7);
+      this.smOffsetX += sway * 0.06;
+      drawX = anchorX + this.smOffsetX + sway * 3.5;
+      drawY = anchorBottomY + this.smOffsetY;
+      shadowX = drawX;
+      scaleY = 1 + 0.036 * breath;
+      scaleX = 1 - 0.020 * breath;
+      rot = Math.sin(this.time * 1.7 - 0.5) * 0.024;
+
+      this.smIdleSparkAcc += dt;
+      if (this.smIdleSparkAcc > 0.36 && this.vfx) {
+        this.smIdleSparkAcc = 0;
+        this.vfx.emitBossEmbers(drawX + 26, drawY - this.cssHeight * 0.16, Math.random() < 0.6 ? '#FFD000' : '#FFFFFF', 1, false);
+      }
+    }
+
+    this.smLastKey = key;
+    this.smLastFacing = facing;
+
+    const poseCfg = SWORDMASTER_POSES[key] ?? SWORDMASTER_POSES.swordmaster_idle;
     const img = getBattleSprite(key) || getBattleSprite('swordmaster_idle');
     if (!img) return;
 
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
-    const baseHeight = isLunging ? this.cssHeight * 0.26 : this.cssHeight * 0.24;
+    const baseHeight = this.cssHeight * poseCfg.heightRatio;
     const baseScale = baseHeight / ih;
-
-    const breath = Math.sin(this.time * 3.3);
-    const scaleY = isLunging ? 1.05 : 1 + 0.02 * breath;
-    const lungeY = isLunging ? -(this.lungeTime / 0.08) * 20 : 0;
-
-    const drawW = iw * baseScale;
+    const drawW = iw * baseScale * scaleX;
     const drawH = ih * baseScale * scaleY;
+    const footLift = ih * baseScale * poseCfg.footPad;
     const fireSwordActive = (state?.skills?.fire_sword?.activeRemaining ?? 0) > 0;
 
     ctx.save();
+    // 1. 烈焰之刃随主角位置跟随的赤金战意光环
     if (fireSwordActive) {
       const pulse = 0.85 + 0.15 * Math.sin(this.time * 12);
-      const fg = ctx.createRadialGradient(anchorX, anchorBottomY - drawH * 0.48, 8, anchorX, anchorBottomY - drawH * 0.48, drawH * 0.72 * pulse);
+      const fg = ctx.createRadialGradient(drawX, drawY - drawH * 0.48, 8, drawX, drawY - drawH * 0.48, drawH * 0.72 * pulse);
       fg.addColorStop(0, 'rgba(255, 208, 0, 0.56)');
       fg.addColorStop(0.55, 'rgba(230, 0, 35, 0.40)');
       fg.addColorStop(1, 'rgba(230, 0, 35, 0)');
       ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(anchorX, anchorBottomY - drawH * 0.48, drawH * 0.72 * pulse, 0, Math.PI * 2);
+      ctx.arc(drawX, drawY - drawH * 0.48, drawH * 0.72 * pulse, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = 'rgba(10, 10, 14, 0.56)';
+    // 2. 动态地面接触阴影（随角色水平跟随并随起跳高度缩放）
+    const shadowScale = Math.max(0.45, 1 - heightOffGround / 115);
+    ctx.fillStyle = `rgba(10, 10, 14, ${(0.56 * shadowScale).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(anchorX, anchorBottomY - 2, drawW * 0.34, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(shadowX, anchorBottomY - 2, drawW * 0.34 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.translate(anchorX, anchorBottomY + lungeY);
-    if (isLunging && this.slashDir < 0) {
-      ctx.scale(-1, 1);
+    // 3. 动作红/金/曜黑残影队列
+    for (const g of this.smAfterimages) {
+      const gp = g.age / g.life;
+      const alpha = Math.max(0, (1 - gp) * 0.55);
+      if (alpha <= 0.01) continue;
+      const gImg = getBattleSprite(`${g.key}_ghost_${g.tint}`) || getBattleSprite(g.key);
+      if (!gImg) continue;
+      const gCfg = SWORDMASTER_POSES[g.key] ?? SWORDMASTER_POSES.swordmaster_idle;
+      const giw = gImg.naturalWidth || gImg.width;
+      const gih = gImg.naturalHeight || gImg.height;
+      const gScale = (this.cssHeight * gCfg.heightRatio) / gih;
+      const gw = giw * gScale * g.sx;
+      const gh = gih * gScale * g.sy;
+      const gLift = gih * gScale * gCfg.footPad;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(g.x, g.y + gLift);
+      ctx.rotate(g.rot);
+      ctx.scale(g.facing, 1);
+      ctx.drawImage(gImg, -gw * 0.5 + gCfg.anchorBiasX, -gh, gw, gh);
+      ctx.restore();
     }
-    ctx.drawImage(img, -drawW * 0.5, -drawH, drawW, drawH);
+
+    // 4. 绘制当前主角姿态
+    ctx.translate(drawX, drawY + footLift);
+    ctx.rotate(rot);
+    ctx.scale(facing, 1);
+    ctx.drawImage(img, -drawW * 0.5 + poseCfg.anchorBiasX, -drawH, drawW, drawH);
     ctx.restore();
   }
 

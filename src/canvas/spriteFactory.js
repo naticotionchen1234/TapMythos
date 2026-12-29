@@ -72,6 +72,7 @@ const BATTLE_ASSET_PATHS = {
   floating_rock_3: './assets/sprites/floating_rock_3.png',
   swordmaster_idle: './assets/sprites/swordmaster_idle.png',
   swordmaster_slash: './assets/sprites/swordmaster_slash.png',
+  swordmaster_uppercut: './assets/sprites/swordmaster_uppercut.png',
   swordmaster_thrust: './assets/sprites/swordmaster_thrust.png',
   swordmaster_spin: './assets/sprites/swordmaster_spin.png',
   coin_pixel: './assets/sprites/coin.png',
@@ -92,6 +93,14 @@ const BATTLE_ASSET_PATHS = {
   equip_head: './assets/icons/head.png',
   equip_charm: './assets/icons/charm.png',
 };
+
+const GHOSTABLE_HEROES = new Set([
+  'swordmaster_idle',
+  'swordmaster_slash',
+  'swordmaster_uppercut',
+  'swordmaster_thrust',
+  'swordmaster_spin',
+]);
 
 const FLASHABLE_MONSTERS = new Set([
   'titan_wood_asura',
@@ -153,6 +162,11 @@ export function preloadAllAssets() {
       if (FLASHABLE_MONSTERS.has(key)) {
         battleSpriteCache.set(`${key}_flash`, buildFlashCanvas(img, '#FFFDF8'));
         battleSpriteCache.set(`${key}_rim`, buildFlashCanvas(img, '#FFBE3B'));
+      }
+      if (GHOSTABLE_HEROES.has(key)) {
+        battleSpriteCache.set(`${key}_ghost_red`, buildFlashCanvas(img, '#E60023'));
+        battleSpriteCache.set(`${key}_ghost_gold`, buildFlashCanvas(img, '#FFD000'));
+        battleSpriteCache.set(`${key}_ghost_dark`, buildFlashCanvas(img, '#0D0D10'));
       }
     } catch (err) {
       console.warn(err.message);
