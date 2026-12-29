@@ -42,7 +42,7 @@ export const DEFAULT_HEROES = [
     base_cost: 6,
     base_dps: 1.5,
     milestones: { 25: 'self_x2', 50: 'all_dmg_15pct', 100: 'tap_inherit_1pct', 200: 'self_x4' },
-    skill: { name: '居合三连闪', desc: '每5.5s三连居合斩击', intervalSec: 5.5, dmgMult: 3.2, vfxKind: 'iaido_triple', color: '#FFD000', tag: '居合闪!' },
+    skill: { name: '居合三连闪', desc: '每5.5s三连居合斩击', intervalSec: 5.5, dmgMult: 2.0, vfxKind: 'iaido_triple', color: '#FFD000', tag: '居合闪!' },
   },
   {
     id: 2,
@@ -51,7 +51,7 @@ export const DEFAULT_HEROES = [
     base_cost: 100,
     base_dps: 16,
     milestones: { 25: 'self_x2', 50: 'crit_chance_2pct', 100: 'all_gold_20pct', 200: 'self_x4' },
-    skill: { name: '破魔符阵', desc: '每6.5s引爆符阵并爆金币', intervalSec: 6.5, dmgMult: 2.8, vfxKind: 'ofuda_seal', color: '#E60023', tag: '破魔阵!', bonusGoldRatio: 0.45 },
+    skill: { name: '破魔符阵', desc: '每6.5s引爆符阵并爆金币', intervalSec: 6.5, dmgMult: 1.8, vfxKind: 'ofuda_seal', color: '#E60023', tag: '破魔阵!', bonusGoldRatio: 0.45 },
   },
   {
     id: 3,
@@ -60,7 +60,7 @@ export const DEFAULT_HEROES = [
     base_cost: 1800,
     base_dps: 190,
     milestones: { 25: 'self_x2', 50: 'tap_dmg_25pct', 100: 'all_dmg_20pct', 200: 'self_x4' },
-    skill: { name: '金刚罗汉掌', desc: '每6.0s金色佛掌震击', intervalSec: 6.0, dmgMult: 3.6, vfxKind: 'buddha_palm', color: '#FFD000', tag: '罗汉掌!' },
+    skill: { name: '金刚罗汉掌', desc: '每6.0s金色佛掌震击', intervalSec: 6.0, dmgMult: 2.2, vfxKind: 'buddha_palm', color: '#FFD000', tag: '罗汉掌!' },
   },
   {
     id: 4,
@@ -69,7 +69,7 @@ export const DEFAULT_HEROES = [
     base_cost: 34000,
     base_dps: 2400,
     milestones: { 25: 'self_x2', 50: 'crit_dmg_30pct', 100: 'tap_inherit_1_5pct', 200: 'self_x4' },
-    skill: { name: '手里剑风暴', desc: '每5.0s齐射5枚回旋苦无', intervalSec: 5.0, dmgMult: 3.4, vfxKind: 'shuriken_storm', color: '#FF3D5A', tag: '影手里剑!' },
+    skill: { name: '手里剑风暴', desc: '每5.0s齐射5枚回旋苦无', intervalSec: 5.0, dmgMult: 2.1, vfxKind: 'shuriken_storm', color: '#FF3D5A', tag: '影手里剑!' },
   },
   {
     id: 5,
@@ -78,7 +78,7 @@ export const DEFAULT_HEROES = [
     base_cost: 650000,
     base_dps: 32000,
     milestones: { 25: 'self_x2', 50: 'hero_dps_25pct', 100: 'skill_cd_minus_5pct', 200: 'self_x4' },
-    skill: { name: '陨炎天降', desc: '每7.0s召唤烈焰陨石砸落', intervalSec: 7.0, dmgMult: 4.0, vfxKind: 'meteor_flame', color: '#FF6B1A', tag: '陨炎破!' },
+    skill: { name: '陨炎天降', desc: '每7.0s召唤烈焰陨石砸落', intervalSec: 7.0, dmgMult: 2.4, vfxKind: 'meteor_flame', color: '#FF6B1A', tag: '陨炎破!' },
   },
   {
     id: 6,
@@ -87,7 +87,7 @@ export const DEFAULT_HEROES = [
     base_cost: 13000000,
     base_dps: 450000,
     milestones: { 25: 'self_x2', 50: 'boss_dmg_25pct', 100: 'all_dmg_25pct', 200: 'self_x4' },
-    skill: { name: '裂地重斩', desc: '每6.5s赤金裂地剑波', intervalSec: 6.5, dmgMult: 4.2, vfxKind: 'earth_cleave', color: '#E60023', tag: '裂地斩!' },
+    skill: { name: '裂地重斩', desc: '每6.5s赤金裂地剑波', intervalSec: 6.5, dmgMult: 2.5, vfxKind: 'earth_cleave', color: '#E60023', tag: '裂地斩!' },
   },
   {
     id: 7,
@@ -96,7 +96,7 @@ export const DEFAULT_HEROES = [
     base_cost: 280000000,
     base_dps: 6800000,
     milestones: { 25: 'self_x2', 50: 'chesterson_gold_40pct', 100: 'tap_inherit_2pct', 200: 'self_x4' },
-    skill: { name: '轰雷连炮', desc: '每6.0s三连黄铜重炮齐轰', intervalSec: 6.0, dmgMult: 4.0, vfxKind: 'mortar_barrage', color: '#FFB800', tag: '连环炮!' },
+    skill: { name: '轰雷连炮', desc: '每6.0s三连黄铜重炮齐轰', intervalSec: 6.0, dmgMult: 2.4, vfxKind: 'mortar_barrage', color: '#FFB800', tag: '连环炮!' },
   },
   {
     id: 8,
@@ -105,7 +105,7 @@ export const DEFAULT_HEROES = [
     base_cost: 6200000000,
     base_dps: 105000000,
     milestones: { 25: 'self_x2', 50: 'crit_chance_3pct', 100: 'hero_dps_35pct', 200: 'self_x4' },
-    skill: { name: '极冰剑域', desc: '每6.5s寒霜冰棘爆发', intervalSec: 6.5, dmgMult: 4.2, vfxKind: 'frost_domain', color: '#00E5FF', tag: '极冰域!' },
+    skill: { name: '极冰剑域', desc: '每6.5s寒霜冰棘爆发', intervalSec: 6.5, dmgMult: 2.5, vfxKind: 'frost_domain', color: '#00E5FF', tag: '极冰域!' },
   },
   {
     id: 9,
@@ -114,7 +114,7 @@ export const DEFAULT_HEROES = [
     base_cost: 145000000000,
     base_dps: 1700000000,
     milestones: { 25: 'self_x2', 50: 'mana_max_plus_20', 100: 'all_dmg_40pct', 200: 'self_x4' },
-    skill: { name: '太极八卦阵', desc: '每7.5s法阵重创并回+3MP', intervalSec: 7.5, dmgMult: 4.5, vfxKind: 'taiji_array', color: '#00E5FF', tag: '八卦阵!', bonusMana: 3 },
+    skill: { name: '太极八卦阵', desc: '每7.5s法阵重创并回+3MP', intervalSec: 7.5, dmgMult: 2.7, vfxKind: 'taiji_array', color: '#00E5FF', tag: '八卦阵!', bonusMana: 3 },
   },
   {
     id: 10,
@@ -123,7 +123,7 @@ export const DEFAULT_HEROES = [
     base_cost: 3600000000000,
     base_dps: 29000000000,
     milestones: { 25: 'self_x3', 50: 'crit_dmg_50pct', 100: 'tap_inherit_3pct', 200: 'all_dmg_x2' },
-    skill: { name: '修罗斩神域', desc: '每7.0s紫金双十字斩裂空间', intervalSec: 7.0, dmgMult: 5.5, vfxKind: 'asura_rift', color: '#B57BFF', tag: '斩神域!' },
+    skill: { name: '修罗斩神域', desc: '每7.0s紫金双十字斩裂空间', intervalSec: 7.0, dmgMult: 3.0, vfxKind: 'asura_rift', color: '#B57BFF', tag: '斩神域!' },
   },
 ];
 

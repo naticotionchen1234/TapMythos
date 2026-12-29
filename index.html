@@ -18,7 +18,7 @@
       <div class="boot-splash-card">
         <div class="boot-splash-en">TAP MYTHOS</div>
         <div class="boot-splash-cn">狂点巨神录</div>
-        <div class="boot-splash-ver">v3.3 · 闭环重铸版</div>
+        <div class="boot-splash-ver">v3.4 · 节奏精调版</div>
         <div class="boot-splash-bar"><span></span></div>
       </div>
     </div>
@@ -49,7 +49,7 @@
           <img id="icon-oni" class="pixel-icon hp-oni-icon" alt="头目标记" src="">
           <div class="hp-bar-track">
             <div class="hp-bar-fill" id="hud-hp-fill"></div>
-            <span class="hp-bar-text" id="hud-hp-text">10 / 10</span>
+            <span class="hp-bar-text" id="hud-hp-text">16 / 16</span>
           </div>
         </div>
       </div>
@@ -75,6 +75,15 @@
     <section id="battle-section" aria-label="水墨战斗画布">
       <canvas id="battle-canvas" width="195" height="370"></canvas>
       <div class="battle-hint" id="battle-hint">狂点屏幕挥刀斩妖</div>
+      <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
+        <span id="tutorial-step-pill" class="tutorial-step-pill">1/3</span>
+        <span id="tutorial-step-text" class="tutorial-step-text">点击屏幕攻击妖魔！</span>
+        <button type="button" id="btn-skip-tutorial" class="btn-skip-tutorial">跳过</button>
+      </div>
+      <div id="farm-loop-hint" class="farm-loop-hint hidden" role="status" aria-live="polite">
+        <span class="farm-loop-text">打不过？刷金升级后再战</span>
+        <button type="button" id="btn-farm-retry-boss" class="btn-farm-retry">再战头目</button>
+      </div>
       <div id="fairy-popup" class="fairy-popup hidden" role="status" aria-live="polite">
         <img src="./assets/icons/fairy.png" alt="祥瑞精灵" class="fairy-popup-icon">
         <div class="fairy-popup-body">
@@ -124,7 +133,7 @@
         </div>
         <button type="button" id="btn-prestige" class="btn-prestige is-locked">
           <span class="prestige-main">轮回转生 / PRESTIGE</span>
-          <span class="prestige-sub" id="prestige-sub">第15关解锁 (1/15)</span>
+          <span class="prestige-sub" id="prestige-sub">第50关解锁 (1/50)</span>
         </button>
       </footer>
     </section>
@@ -186,7 +195,7 @@
         </div>
         <div class="modal-footer-seal">
           <span class="seal-stamp">TAP MYTHOS</span>
-          <span class="build-tag">v3.3 · 闭环重铸版</span>
+          <span class="build-tag">v3.4 · 节奏精调版</span>
         </div>
       </div>
     </div>
@@ -233,6 +242,14 @@
           <button type="button" id="btn-offline-claim" class="btn-modal-primary">领取收益</button>
         </div>
       </div>
+    </div>
+
+    <!-- 三步新手引导动态手指（非阻挡） -->
+    <div id="tutorial-finger" class="tutorial-finger hidden" aria-hidden="true">
+      <span class="tutorial-ripple"></span>
+      <svg class="tutorial-hand-svg" viewBox="0 0 36 36" width="32" height="32">
+        <path d="M16 4c1.6 0 2.8 1.2 2.8 2.8v8.4l1.4-.5c1.3-.4 2.7.2 3.2 1.4l.7-.2c1.3-.4 2.6.2 3.1 1.4l.5-.1c1.3-.3 2.5.6 2.7 1.9l.5 4.4c.4 3.9-1.9 7.6-5.7 8.8l-1.4.4c-3.7 1.1-7.8-.2-10-3.3l-4.5-6.2c-.9-1.2-.6-2.9.6-3.8 1.1-.8 2.6-.6 3.5.3l.8.9V6.8C13.2 5.2 14.4 4 16 4z" fill="#FFD000" stroke="#0D0D10" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
     </div>
 
     <!-- 轻提示 Toast -->

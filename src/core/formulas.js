@@ -3,24 +3,24 @@ import { getEffectiveEquipmentStats } from '../data/equipment.js';
 import { MAX_HERO_STAR } from '../data/heroes.js';
 
 /**
- * v3.3 闭环重铸数值公式与 8 乘区伤害体系（对齐 01 号策划案与 config/game_config.json）
+ * v3.4 节奏精调数值公式与 8 乘区伤害体系（对齐 01 号策划案与 config/game_config.json）
  * TotalDmg = BaseDmg * M_hero * M_artifact * M_gear * M_prestige * M_talent * M_skill * M_fever * M_crit
  */
 
 export function getSwordmasterTapDamage(level) {
   const lv = Math.max(1, Math.floor(level));
-  const scaling = BigNumber.from(1.06).pow(lv).mul(1.5 * lv);
+  const scaling = BigNumber.from(1.19).pow(lv).mul(1.5 * lv);
   return BigNumber.ONE.add(scaling);
 }
 
 export function getSwordmasterUpgradeCost(level, buyMode = 'x1', currentGold = BigNumber.ZERO, config = null) {
-  const base = BigNumber.from(config?.balance?.swordmaster_cost_base ?? 8);
-  const growth = config?.balance?.swordmaster_cost_growth ?? 1.18;
+  const base = BigNumber.from(config?.balance?.swordmaster_cost_base ?? 10);
+  const growth = config?.balance?.swordmaster_cost_growth ?? 1.25;
   const start = Math.max(0, Math.floor(level) - 1);
   return computeGeometricBulkCost(base, growth, start, buyMode, currentGold);
 }
 
-export function getHeroUpgradeCost(baseCost, currentLevel, buyMode = 'x1', currentGold = BigNumber.ZERO, growth = 1.22) {
+export function getHeroUpgradeCost(baseCost, currentLevel, buyMode = 'x1', currentGold = BigNumber.ZERO, growth = 1.28) {
   return computeGeometricBulkCost(BigNumber.from(baseCost), growth, Math.max(0, Math.floor(currentLevel)), buyMode, currentGold);
 }
 
@@ -29,10 +29,10 @@ export function getHeroStarUpgradeCost(heroConfig, currentStar = 0, stage = 1) {
   if (!heroConfig || star >= MAX_HERO_STAR) {
     return { cost: BigNumber.ZERO, isMaxed: true, nextStar: MAX_HERO_STAR };
   }
-  const base = Math.max(45, (heroConfig.base_cost ?? 6) * 8);
+  const base = Math.max(25, (heroConfig.base_cost ?? 6) * 4);
   const cost = BigNumber.from(base)
     .mul(BigNumber.from(3.2).pow(star))
-    .mul(BigNumber.from(1.25).pow(Math.max(0, Math.floor(stage) - 1)))
+    .mul(BigNumber.from(1.34).pow(Math.max(0, Math.floor(stage) - 1)))
     .ceil();
   return { cost, isMaxed: false, nextStar: star + 1 };
 }
@@ -41,10 +41,10 @@ export function getHeroTapLinkRatio(heroConfig, level, starLevel = 0) {
   if (!heroConfig || level <= 0) return 0;
   const lv = Math.max(1, Math.floor(level));
   const star = Math.max(0, Math.floor(starLevel));
-  const tierBase = 0.08 + Math.min(9, Math.max(0, (heroConfig.id ?? 1) - 1)) * 0.011;
-  const lvBonus = 1 + Math.log2(1 + lv) * 0.22;
-  const starBonus = 1 + star * 0.35;
-  const msMult = (lv >= 25 ? 1.3 : 1) * (lv >= 200 ? 1.5 : 1);
+  const tierBase = 0.04 + Math.min(9, Math.max(0, (heroConfig.id ?? 1) - 1)) * 0.0055;
+  const lvBonus = 1 + Math.log2(1 + lv) * 0.14;
+  const starBonus = 1 + star * 0.22;
+  const msMult = (lv >= 25 ? 1.2 : 1) * (lv >= 200 ? 1.35 : 1);
   return tierBase * lvBonus * starBonus * msMult;
 }
 
@@ -60,31 +60,76 @@ export function getHeroDps(heroConfig, level, starLevel = 0) {
   return BigNumber.from(heroConfig.base_dps).mul(level).mul(mult * starMult);
 }
 
-export function getHeroSingleEffectiveDps(heroConfig, state, heroDpsMult = BigNumber.ONE) {
+/**
+ * 计算伙伴总 DPS 明细并执行 40% 点按基础 DPS 硬封顶（战吼号令可在此之上临时爆发）
+ */
+export function getCompanionDpsBreakdown(state, heroesConfig = [], multsOrHeroMult = BigNumber.ONE) {
+  const isMultsObj = Boolean(
+    multsOrHeroMult &&
+    typeof multsOrHeroMult === 'object' &&
+    multsOrHeroMult.allDmg &&
+    multsOrHeroMult.tapDmgMult
+  );
+  const baseTapDps = getSwordmasterTapDamage(state?.swordmasterLevel ?? 1).mul(3.5);
+  const refTapDps = isMultsObj
+    ? baseTapDps.mul(multsOrHeroMult.allDmg).mul(multsOrHeroMult.tapDmgMult)
+    : baseTapDps.mul(BigNumber.from(multsOrHeroMult));
+  const baseHeroMult = isMultsObj
+    ? (multsOrHeroMult.heroBaseDpsMult ?? multsOrHeroMult.heroDpsMult ?? BigNumber.ONE)
+    : BigNumber.from(multsOrHeroMult);
+  const heroOnlyMult = isMultsObj ? (multsOrHeroMult.heroOnlyDpsMult ?? BigNumber.ONE) : BigNumber.ONE;
+  const skillHeroMult = isMultsObj ? (multsOrHeroMult.skillHeroDpsMult ?? 1) : 1;
+  const capRatio = isMultsObj ? (multsOrHeroMult.companionDpsCapRatio ?? 0.4) : 0.4;
+
+  const rawById = new Map();
+  let rawBaseTotal = BigNumber.ZERO;
+  if (state?.heroes && Array.isArray(heroesConfig)) {
+    for (const hero of heroesConfig) {
+      const lv = state.heroes[hero.id] ?? 0;
+      if (lv > 0) {
+        const star = state.heroStars?.[hero.id] ?? 0;
+        const intrinsic = getHeroDps(hero, lv, star).mul(0.5).mul(baseHeroMult);
+        const synergy = refTapDps.mul(getHeroTapLinkRatio(hero, lv, star)).mul(heroOnlyMult);
+        const rawSingle = intrinsic.add(synergy);
+        rawById.set(hero.id, rawSingle);
+        rawBaseTotal = rawBaseTotal.add(rawSingle);
+      }
+    }
+  }
+
+  const capBase = refTapDps.mul(capRatio);
+  const isCapped = rawBaseTotal.gt(capBase);
+  const capScale = isCapped && rawBaseTotal.gt(0) ? Math.min(1, capBase.div(rawBaseTotal).toNumber()) : 1;
+  const cappedBaseTotal = isCapped ? capBase : rawBaseTotal;
+  const totalDps = cappedBaseTotal.mul(skillHeroMult);
+
+  return {
+    totalDps,
+    cappedBaseTotal,
+    rawBaseTotal,
+    capBase,
+    capScale,
+    isCapped,
+    skillHeroMult,
+    capRatio,
+    rawById,
+  };
+}
+
+export function getHeroSingleEffectiveDps(heroConfig, state, multsOrHeroMult = BigNumber.ONE, heroesConfig = null) {
   if (!heroConfig) return BigNumber.ZERO;
   const lv = state?.heroes?.[heroConfig.id] ?? 0;
   if (lv <= 0) return BigNumber.ZERO;
-  const star = state?.heroStars?.[heroConfig.id] ?? 0;
-  const intrinsic = getHeroDps(heroConfig, lv, star);
-  const refTapBase = getSwordmasterTapDamage(state?.swordmasterLevel ?? 1).mul(3.5);
-  const synergy = refTapBase.mul(getHeroTapLinkRatio(heroConfig, lv, star));
-  return intrinsic.add(synergy).mul(heroDpsMult);
+  if (Array.isArray(heroesConfig) && heroesConfig.length > 0) {
+    const bd = getCompanionDpsBreakdown(state, heroesConfig, multsOrHeroMult);
+    const raw = bd.rawById.get(heroConfig.id) ?? BigNumber.ZERO;
+    return raw.mul(bd.capScale).mul(bd.skillHeroMult);
+  }
+  return getCompanionDpsBreakdown(state, [heroConfig], multsOrHeroMult).totalDps;
 }
 
-export function getHeroTotalDps(state, heroesConfig = [], heroDpsMult = BigNumber.ONE) {
-  let total = BigNumber.ZERO;
-  if (!state?.heroes || !Array.isArray(heroesConfig)) return total;
-  const refTapBase = getSwordmasterTapDamage(state?.swordmasterLevel ?? 1).mul(3.5);
-  for (const hero of heroesConfig) {
-    const lv = state.heroes[hero.id] ?? 0;
-    if (lv > 0) {
-      const star = state.heroStars?.[hero.id] ?? 0;
-      const intrinsic = getHeroDps(hero, lv, star);
-      const synergy = refTapBase.mul(getHeroTapLinkRatio(hero, lv, star));
-      total = total.add(intrinsic).add(synergy);
-    }
-  }
-  return total.mul(heroDpsMult);
+export function getHeroTotalDps(state, heroesConfig = [], multsOrHeroMult = BigNumber.ONE) {
+  return getCompanionDpsBreakdown(state, heroesConfig, multsOrHeroMult).totalDps;
 }
 
 export function getSkillEffectMult(level) {
@@ -93,10 +138,10 @@ export function getSkillEffectMult(level) {
 
 export function getSkillUpgradeCost(skillConfig, currentLevel, stage = 1) {
   const unlockLv = skillConfig?.unlock_level ?? 5;
-  const base = Math.ceil(30 * Math.pow(1.14, unlockLv));
+  const base = Math.ceil(16 * Math.pow(1.09, unlockLv));
   return BigNumber.from(base)
     .mul(BigNumber.from(1.85).pow(Math.max(0, Math.floor(currentLevel) - 1)))
-    .mul(BigNumber.from(1.25).pow(Math.max(0, Math.floor(stage) - 1)))
+    .mul(BigNumber.from(1.33).pow(Math.max(0, Math.floor(stage) - 1)))
     .ceil();
 }
 
@@ -257,7 +302,9 @@ export function computeMultipliers(state, data = {}, config = null) {
 
   const allDmg = M_hero_all.mul(M_artifact_all).mul(M_gear_all).mul(M_prestige);
   const tapDmgMult = BigNumber.from(heroTapDmg).mul(artTapDmg).mul(gearTapDmg).mul(talentTapDmg);
-  const heroDpsMult = allDmg.mul(heroDpsBonus).mul(artHeroDps).mul(gearHeroDps).mul(talentHeroDps).mul(skillHeroDpsMult);
+  const heroOnlyDpsMult = BigNumber.from(heroDpsBonus).mul(artHeroDps).mul(gearHeroDps).mul(talentHeroDps);
+  const heroBaseDpsMult = allDmg.mul(heroOnlyDpsMult);
+  const heroDpsMult = heroBaseDpsMult.mul(skillHeroDpsMult);
   const allGoldMult = BigNumber.from(heroGold).mul(artGoldMult).mul(gearGold).mul(talentGold).mul(skillGoldMult);
   const chestersonGoldMult = (1 + artCompass * 0.25) * heroChestersonGold;
 
@@ -279,7 +326,11 @@ export function computeMultipliers(state, data = {}, config = null) {
     allDmg,
     prestigeDmgMult: M_prestige,
     tapDmgMult,
+    heroOnlyDpsMult,
+    heroBaseDpsMult,
+    skillHeroDpsMult,
     heroDpsMult,
+    companionDpsCapRatio: balance.companion_dps_cap_ratio ?? 0.4,
     skillHeroSpeedMult,
     skillTapMult,
     heavenlyStrikeMult,
@@ -301,7 +352,7 @@ export function computeMultipliers(state, data = {}, config = null) {
     manniManaRate: spCfg.manni_mana_rate ?? 0.05,
     manniManaRestore: spCfg.manni_mana_restore ?? 20,
     portarStageSkip: spCfg.portar_stage_skip ?? 5,
-    fairyGoldMult: 25,
+    fairyGoldMult: 15,
     fairyRateBoost: specialRateBoost,
     bossHpScale,
     relicMult,
@@ -315,16 +366,22 @@ export function computeMultipliers(state, data = {}, config = null) {
 
 /**
  * 怪物血量公式：
- * - HP_normal(s) = floor(10 * 1.48^(s - 1))
+ * - HP_normal(s) = floor(16 * 1.56^(s - 1) * (s > 25 ? 1.25^(s - 25) : 1))
  * - HP_boss(s) = HP_normal(s) * (s % 5 === 0 ? 10 : 6) * bossHpScale
  */
 export function getMonsterHp(stage, isBoss = false, isMajorBoss = false, balance = null, bossHpScale = 1) {
-  const hpBase = balance?.hp_base ?? 10;
-  const hpGrowth = balance?.hp_growth ?? 1.48;
+  const hpBase = balance?.hp_base ?? 16;
+  const hpGrowth = balance?.hp_growth ?? 1.56;
+  const post25Stage = balance?.hp_post25_stage ?? 25;
+  const post25Extra = balance?.hp_post25_extra_mult ?? 1.25;
   const normalBossMult = balance?.normal_boss_hp_mult ?? 6;
   const majorBossMult = balance?.major_boss_hp_mult ?? 10;
 
-  let hp = BigNumber.from(hpBase).mul(BigNumber.from(hpGrowth).pow(Math.max(0, stage - 1))).floor();
+  let hp = BigNumber.from(hpBase).mul(BigNumber.from(hpGrowth).pow(Math.max(0, stage - 1)));
+  if (stage > post25Stage && post25Extra > 1) {
+    hp = hp.mul(BigNumber.from(post25Extra).pow(stage - post25Stage));
+  }
+  hp = hp.floor();
   if (isBoss) {
     const bossMult = isMajorBoss ? majorBossMult : normalBossMult;
     hp = hp.mul(bossMult * bossHpScale).floor();
@@ -334,13 +391,13 @@ export function getMonsterHp(stage, isBoss = false, isMajorBoss = false, balance
 
 /**
  * 金币掉落公式：
- * - Gold_normal(s) = ceil(2 * 1.42^(s - 1))
- * - Boss: ×8；宝箱妖: ×10 * chestersonGoldMult；祥瑞精灵: ×25
+ * - Gold_normal(s) = ceil(2 * 1.36^(s - 1))
+ * - Boss: ×6；宝箱妖: ×10 * chestersonGoldMult；祥瑞精灵: ×15
  */
 export function getMonsterGold(stage, monsterType = 'normal', mults = null, balance = null) {
   const goldBase = balance?.gold_base ?? 2;
-  const goldGrowth = balance?.gold_growth ?? 1.42;
-  const bossGoldMult = balance?.boss_gold_mult ?? 8;
+  const goldGrowth = balance?.gold_growth ?? 1.36;
+  const bossGoldMult = balance?.boss_gold_mult ?? 6;
 
   let gold = BigNumber.from(goldBase).mul(BigNumber.from(goldGrowth).pow(Math.max(0, stage - 1))).ceil();
 
@@ -350,7 +407,7 @@ export function getMonsterGold(stage, monsterType = 'normal', mults = null, bala
     const cMult = balance?.special_spawns?.chesterson_gold_mult ?? 10;
     gold = gold.mul(cMult).mul(mults?.chestersonGoldMult ?? 1);
   } else if (monsterType === 'fairy') {
-    gold = gold.mul(mults?.fairyGoldMult ?? 25);
+    gold = gold.mul(mults?.fairyGoldMult ?? 15);
   }
 
   if (mults?.allGoldMult) {
@@ -369,7 +426,7 @@ export function computeTapDamage(state, data = {}, config = null, options = {}) 
   const skillOverrideMult = options.skillMult ?? 1;
   const mults = options.mults ?? computeMultipliers(state, data, config);
 
-  const heroTotalDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], mults.heroDpsMult);
+  const heroTotalDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], mults);
   const baseTap = getSwordmasterTapDamage(state.swordmasterLevel);
   const baseDmg = baseTap.add(heroTotalDps.mul(mults.tapInheritRatio));
 
@@ -407,7 +464,7 @@ export function computeTapDamage(state, data = {}, config = null, options = {}) 
 export function computePetFlufferDamage(state, data = {}, config = null, mults = null) {
   const m = mults ?? computeMultipliers(state, data, config);
   const tapRes = computeTapDamage(state, data, config, { mults: m, forceCrit: false });
-  let heroDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], m.heroDpsMult).mul(m.skillHeroSpeedMult);
+  let heroDps = getHeroTotalDps(state, data.heroes ?? config?.heroes ?? [], m).mul(m.skillHeroSpeedMult);
   if (state?.isBoss) {
     heroDps = heroDps.mul(m.bossDmgMult);
   }
@@ -443,9 +500,10 @@ export function getPrestigeDamageMult(totalRelicsEarned) {
   return BigNumber.ONE.add(earned.mul(0.25));
 }
 
-export function getPrestigeRelics(stage, unlockStage = 15, relicMult = 1) {
+export function getPrestigeRelics(stage, unlockStage = 50, relicMult = 1) {
   if (stage < unlockStage) return BigNumber.ZERO;
-  return BigNumber.from((stage - 10) / 5).pow(1.85).mul(5).mul(relicMult).floor();
+  const anchor = Math.max(5, unlockStage - 5);
+  return BigNumber.from((stage - anchor) / 5).pow(1.85).mul(10).mul(relicMult).floor();
 }
 
 export function getShrinkEarthRatio(shrinkLevel = 0) {
@@ -464,7 +522,7 @@ export function getPrestigeStartStage(highestStage, shrinkLevel = 0) {
 }
 
 export function computePrestigePreview(state, data = {}, config = null) {
-  const unlockStage = config?.balance?.prestige_unlock_stage ?? 15;
+  const unlockStage = config?.balance?.prestige_unlock_stage ?? 50;
   const mults = computeMultipliers(state, data, config);
   const currentStage = Math.max(1, Math.floor(state?.stage ?? 1));
   const highestStage = Math.max(currentStage, Math.floor(state?.highestStage ?? currentStage));
@@ -534,7 +592,7 @@ export function computeOfflineRewards(state, offlineSeconds, data = {}, config =
   const mults = computeMultipliers(state, data, config);
   const heroesCfg = data.heroes ?? config?.heroes ?? [];
   const dreamMult = (state.talents?.dream_journey ?? 0) > 0 ? 2 : 1;
-  const heroDps = getHeroTotalDps(state, heroesCfg, mults.heroDpsMult).mul(dreamMult);
+  const heroDps = getHeroTotalDps(state, heroesCfg, mults).mul(dreamMult);
   if (heroDps.lte(0)) return null;
 
   const balance = config?.balance ?? {};

@@ -1,5 +1,5 @@
 import { formatBigNumber, BigNumber } from '../core/bigNumber.js';
-import { getSkillManaCost } from '../core/formulas.js';
+import { getSkillManaCost, getSwordmasterUpgradeCost } from '../core/formulas.js';
 import { getStageTheme } from '../data/stages.js';
 import { getPixelIcon } from '../canvas/spriteFactory.js';
 
@@ -25,10 +25,19 @@ export class HUDController {
     this.manaPopTimer = null;
     this.manaDrainTimer = null;
     this.fairyPopupTimer = null;
+    this.tutorialTargetEl = null;
 
     this.el = {
+      appFrame: document.getElementById('app-frame'),
       battleSection: document.getElementById('battle-section'),
       battleHint: document.getElementById('battle-hint'),
+      tutorialBanner: document.getElementById('tutorial-banner'),
+      tutorialStepPill: document.getElementById('tutorial-step-pill'),
+      tutorialStepText: document.getElementById('tutorial-step-text'),
+      btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
+      tutorialFinger: document.getElementById('tutorial-finger'),
+      farmLoopHint: document.getElementById('farm-loop-hint'),
+      btnFarmRetryBoss: document.getElementById('btn-farm-retry-boss'),
       feverWrap: document.querySelector('.fever-bar-wrap'),
       feverTitle: document.querySelector('.fever-title'),
       stageScrollBody: document.querySelector('.stage-scroll-body'),
@@ -224,6 +233,18 @@ export class HUDController {
       }
     });
 
+    this.el.btnFarmRetryBoss?.addEventListener('click', () => {
+      if (typeof this.callbacks.onRetryBoss === 'function') {
+        this.callbacks.onRetryBoss();
+      }
+    });
+
+    this.el.btnSkipTutorial?.addEventListener('click', () => {
+      if (typeof this.callbacks.onSkipTutorial === 'function') {
+        this.callbacks.onSkipTutorial();
+      }
+    });
+
     this.el.btnCloseEquip?.addEventListener('click', () => this.closeEquipmentModal());
     this.el.equipmentModal?.addEventListener('click', (e) => {
       if (e.target === this.el.equipmentModal) this.closeEquipmentModal();
@@ -407,7 +428,7 @@ export class HUDController {
         <div class="prestige-badge-rec ${recClass}">${recText}</div>
       </div>
       <div class="prestige-relic-hero">
-        <div class="modal-eyebrow eyebrow-purple">${canConfirm ? 'REINCARNATION' : 'PREVIEW · STAGE 15'}</div>
+        <div class="modal-eyebrow eyebrow-purple">${canConfirm ? 'REINCARNATION' : `PREVIEW · STAGE ${preview.unlockStage}`}</div>
         <div style="font-size:11px;opacity:0.92">${canConfirm ? '本次转生可结算圣物' : `抵达第 ${preview.unlockStage} 关首次转生预计获得`}</div>
         <div class="prestige-relic-num">+${formatBigNumber(preview.previewRelics, fmt)}</div>
         <div style="font-size:10.5px;opacity:0.9">${drawNote} · 最高第 ${preview.highestStage} 关</div>
@@ -534,8 +555,12 @@ export class HUDController {
     this.el.themeName.className = `stage-theme-tag theme-${theme.index}`;
     this.el.monsterName.textContent = m.name ?? '';
 
+    const tutorialStep = state.ui?.tutorialStep ?? 3;
     if (this.el.battleHint) {
-      this.el.battleHint.classList.toggle('is-hidden', Boolean(state.ui.hasTapped));
+      this.el.battleHint.classList.toggle('is-hidden', tutorialStep < 3 || Boolean(state.ui.hasTapped) || Boolean(state.bossFailed));
+    }
+    if (this.el.farmLoopHint) {
+      this.el.farmLoopHint.classList.toggle('hidden', !state.bossFailed);
     }
 
     // 怪物类型 / 异色 / 护盾 / 编队 / 领主 / 狂暴角标（严格隔离非 Boss 阶段）
@@ -705,5 +730,91 @@ export class HUDController {
     this.el.btnToggleMute.classList.toggle('is-off', state.settings.muted);
     this.el.btnToggleFormat.textContent = fmt === 'suffix' ? 'K/M/B/aa' : '科学计数法';
     this.el.formatPreviewSample.textContent = formatBigNumber(PREVIEW_SAMPLE_VALUE, fmt);
+
+    this.renderTutorial(state);
+  }
+
+  renderTutorial(state) {
+    if (this.tutorialTargetEl) {
+      this.tutorialTargetEl.classList.remove('is-tutorial-target');
+      this.tutorialTargetEl = null;
+    }
+    const banner = this.el.tutorialBanner;
+    const finger = this.el.tutorialFinger;
+    if (!banner || !finger) return;
+
+    const step = state?.ui?.tutorialStep ?? 3;
+    if (step >= 3 || state?.bossFailed || state?.ui?.settingsOpen) {
+      banner.classList.add('hidden');
+      finger.classList.add('hidden');
+      return;
+    }
+
+    const fmt = state.settings.numberFormat;
+    const frameEl = this.el.appFrame;
+    const battleEl = this.el.battleSection;
+    if (!frameEl || !battleEl) return;
+    const frameRect = frameEl.getBoundingClientRect();
+    const battleRect = battleEl.getBoundingClientRect();
+    if (frameRect.width <= 0 || frameRect.height <= 0 || battleRect.width <= 0) return;
+
+    banner.classList.remove('hidden');
+    finger.classList.remove('hidden');
+
+    const clampLeft = (x) => Math.max(24, Math.min(frameRect.width - 24, x));
+    const clampTop = (y) => Math.max(24, Math.min(frameRect.height - 24, y));
+
+    if (step === 0) {
+      if (this.el.tutorialStepPill) this.el.tutorialStepPill.textContent = '1/3';
+      const nextSmCost = getSwordmasterUpgradeCost(state.swordmasterLevel, 'x1', state.gold, this.store.config).cost;
+      if (this.el.tutorialStepText) {
+        this.el.tutorialStepText.textContent = (state.stats?.totalTaps ?? 0) === 0
+          ? '点击屏幕攻击妖魔！'
+          : `继续狂点攒金币升级 (${formatBigNumber(state.gold, fmt)}/${formatBigNumber(nextSmCost, fmt)}金)`;
+      }
+      finger.style.left = `${clampLeft(battleRect.left - frameRect.left + battleRect.width * 0.56)}px`;
+      finger.style.top = `${clampTop(battleRect.top - frameRect.top + battleRect.height * 0.52)}px`;
+      return;
+    }
+
+    if (step === 1) {
+      if (this.el.tutorialStepPill) this.el.tutorialStepPill.textContent = '2/3';
+      const onHeroTab = state.ui.activeTab === 'hero';
+      const targetEl = onHeroTab
+        ? document.querySelector('#panel-list .item-card.is-primary .btn-upgrade')
+        : document.getElementById('tab-btn-hero');
+      if (this.el.tutorialStepText) {
+        this.el.tutorialStepText.textContent = onHeroTab
+          ? '金币够了！点击下方升级剑圣'
+          : '金币够了！切回「剑圣」点升级';
+      }
+      if (targetEl) {
+        targetEl.classList.add('is-tutorial-target');
+        this.tutorialTargetEl = targetEl;
+        const tRect = targetEl.getBoundingClientRect();
+        if (tRect.width > 0 && tRect.height > 0) {
+          finger.style.left = `${clampLeft(tRect.left - frameRect.left + tRect.width * 0.52)}px`;
+          finger.style.top = `${clampTop(tRect.top - frameRect.top + tRect.height * 0.72)}px`;
+          return;
+        }
+      }
+      finger.style.left = `${clampLeft(frameRect.width * 0.80)}px`;
+      finger.style.top = `${clampTop(frameRect.height * 0.76)}px`;
+      return;
+    }
+
+    // Step 2: 连点满 50 击进 FEVER
+    const comboTarget = state.fever?.comboTarget ?? this.store.config?.balance?.fever?.combo_target ?? 50;
+    const comboNow = Math.floor(state.fever?.combo ?? 0);
+    if (this.el.tutorialStepPill) this.el.tutorialStepPill.textContent = '3/3';
+    if (this.el.tutorialStepText) {
+      this.el.tutorialStepText.textContent = `狂点满 ${comboTarget} 击进 FEVER！(${comboNow}/${comboTarget})`;
+    }
+    if (this.el.feverWrap) {
+      this.el.feverWrap.classList.add('is-tutorial-target');
+      this.tutorialTargetEl = this.el.feverWrap;
+    }
+    finger.style.left = `${clampLeft(battleRect.left - frameRect.left + battleRect.width * 0.54)}px`;
+    finger.style.top = `${clampTop(battleRect.top - frameRect.top + battleRect.height * 0.62)}px`;
   }
 }

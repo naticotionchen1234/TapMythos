@@ -26,10 +26,10 @@ export const EQUIP_RARITIES = [
 
 const RARITY_BY_KEY = new Map(EQUIP_RARITIES.map((r) => [r.key, r]));
 const ENHANCE_RARITY_BASE = {
-  common: 60,
-  rare: 110,
-  epic: 200,
-  legendary: 360,
+  common: 14,
+  rare: 22,
+  epic: 36,
+  legendary: 58,
 };
 
 const ITEM_NAMES = {
@@ -132,7 +132,7 @@ export function getEquipmentEnhanceCost(item, stage = 1) {
   const rarityBase = ENHANCE_RARITY_BASE[item.rarity] ?? 60;
   const cost = BigNumber.from(rarityBase)
     .mul(BigNumber.from(1.55).pow(enhLv))
-    .mul(BigNumber.from(1.28).pow(Math.max(0, Math.floor(stage) - 1)))
+    .mul(BigNumber.from(1.34).pow(Math.max(0, Math.floor(stage) - 1)))
     .ceil();
   return { cost, isMaxed: false, nextLevel: enhLv + 1 };
 }
@@ -247,6 +247,26 @@ export function shouldDropMajorBossEquipment(state, clearedStage, rng = Math.ran
     return true;
   }
   return rng() < 0.35;
+}
+
+export function rollStageMajorBossDrop(state, clearedStage, rng = Math.random) {
+  const stageNum = Math.floor(clearedStage);
+  let forcedSlot = null;
+  let forcedRarityKey = null;
+
+  if (stageNum === 5 && !state?.equipment?.weapon) {
+    forcedSlot = 'weapon';
+  } else if (stageNum === 10 && !state?.equipment?.charm) {
+    forcedSlot = 'charm';
+  } else if (stageNum === 15 && !state?.equipment?.head) {
+    forcedSlot = 'head';
+  } else if (stageNum === 25 && (!state?.equipment?.weapon || state.equipment.weapon.rarity === 'common')) {
+    forcedSlot = 'weapon';
+    const rolled = pickWeightedRarity(rng);
+    forcedRarityKey = rolled.key === 'common' ? 'rare' : rolled.key;
+  }
+
+  return rollEquipmentDrop(stageNum, rng, forcedSlot, forcedRarityKey);
 }
 
 export function equipItemAndSalvageOld(state, newItem) {

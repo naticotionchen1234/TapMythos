@@ -253,12 +253,14 @@ export function createMonsterForState(state, mults = null, config = null, themes
       };
     }
 
-    // 普通关头目 -> 魔化精英领主（每关轮换完全不同剪影骨架 + 强力异色 + 双配件）
+    // 普通关头目 -> 魔化精英领主（前 5 关保持本章松林主题，后续全池轮换）
     const chRoster = MONSTER_ROSTER.filter((m) => m.chapters.includes(theme.index));
-    const orderedPool = [
-      ...chRoster,
-      ...MONSTER_ROSTER.filter((m) => !m.chapters.includes(theme.index)),
-    ];
+    const orderedPool = stage <= 5
+      ? chRoster
+      : [
+          ...chRoster,
+          ...MONSTER_ROSTER.filter((m) => !m.chapters.includes(theme.index)),
+        ];
     let pickIdx = (stage * 3 + Math.floor(waveHash(stage, 9, 1) * orderedPool.length)) % orderedPool.length;
     if (orderedPool[pickIdx].spriteKey === state._lastMonsterKey && orderedPool.length > 1) {
       pickIdx = (pickIdx + 1) % orderedPool.length;
@@ -293,6 +295,31 @@ export function createMonsterForState(state, mults = null, config = null, themes
 
   state.isMajorBoss = false;
   const hp = getMonsterHp(stage, false, false, balance, 1);
+  const isVeryFirstWave = stage === 1 && wave === 1;
+
+  // 第 1 关第 1 波强制刷烟雨松林代表怪「青林小鬼」，确保首屏主题 100% 对齐
+  if (isVeryFirstWave) {
+    state._lastMonsterKey = 'mob_c1_pine_goblin';
+    return {
+      name: '青林小鬼',
+      type: 'normal',
+      spriteKey: 'mob_c1_pine_goblin',
+      variant: 'normal',
+      variantPrefix: '',
+      formation: 'single',
+      escorts: [],
+      accessories: [],
+      behavior: 'standard',
+      scaleMult: 1.0,
+      flipX: false,
+      hasShield: false,
+      shieldBroken: false,
+      enraged: false,
+      isEliteLord: false,
+      hp,
+      maxHp: hp,
+    };
+  }
 
   const portarRate = stage < state.highestStage ? (mults?.portarRate ?? balance?.special_spawns?.portar_rate ?? 0.03) : 0;
   const chestersonRate = mults?.chestersonRate ?? balance?.special_spawns?.chesterson_rate ?? 0.08;
@@ -363,7 +390,7 @@ export function createMonsterForState(state, mults = null, config = null, themes
     };
   }
 
-  // 普通波次：70% 章节池 / 30% 跨章侵蚀，绝不连续重复同一骨架
+  // 普通波次：前 5 关锁定本章松林池；第 6 关起启用 70% 章节池 / 30% 跨章侵蚀，绝不连续重复同一骨架
   const names = theme.monster_names ?? ['青林小鬼'];
   const sprites = theme.monster_sprites ?? NORMAL_SPRITE_CYCLE;
   const hPick = waveHash(stage, wave, 11);
@@ -374,7 +401,7 @@ export function createMonsterForState(state, mults = null, config = null, themes
   const hAcc = waveHash(stage, wave, 89);
 
   let picked = null;
-  if (hInvade < 0.30) {
+  if (stage >= 6 && hInvade < 0.30) {
     const others = MONSTER_ROSTER.filter((m) => !m.chapters.includes(theme.index) && m.spriteKey !== state._lastMonsterKey);
     if (others.length > 0) {
       picked = others[Math.floor(hPick * others.length) % others.length];
@@ -392,8 +419,7 @@ export function createMonsterForState(state, mults = null, config = null, themes
   }
   state._lastMonsterKey = picked.spriteKey;
 
-  // 第 1 关第 1 波保持原色单体干净开局；第 2 波起全面解锁异色、配件、编队与护盾
-  const isVeryFirstWave = stage === 1 && wave === 1;
+  // 第 2 波起全面解锁异色、配件、编队与护盾
   let variantId = 'normal';
   if (!isVeryFirstWave && hVar < 0.58) {
     variantId = VARIANT_POOL[Math.floor(waveHash(stage, wave, 41) * VARIANT_POOL.length) % VARIANT_POOL.length];
@@ -678,7 +704,7 @@ export function resolveFairyReward(state, mults = null, data = {}, config = null
  */
 export function performPrestige(state, data = {}, config = null, rng = Math.random) {
   const balance = config?.balance ?? {};
-  const unlockStage = balance.prestige_unlock_stage ?? 15;
+  const unlockStage = balance.prestige_unlock_stage ?? 50;
   const bossMaxTimer = balance.boss_timer_seconds ?? 30;
   const mults = computeMultipliers(state, data, config);
 

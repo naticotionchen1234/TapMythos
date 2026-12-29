@@ -21,7 +21,7 @@ import { mergeSkillsConfig, syncSkillUnlocks } from './data/skills.js';
 import { mergeHeroesConfig, MAX_HERO_STAR } from './data/heroes.js';
 import { mergeArtifactsConfig, drawRandomArtifact, upgradeOwnedArtifact } from './data/artifacts.js';
 import {
-  rollEquipmentDrop,
+  rollStageMajorBossDrop,
   shouldDropMajorBossEquipment,
   equipItemAndSalvageOld,
   salvageEquipmentItem,
@@ -111,6 +111,16 @@ async function bootstrap() {
     };
   }
 
+  function syncTutorialProgress(state) {
+    if ((state.ui?.tutorialStep ?? 3) !== 0) return;
+    const smCost = getSwordmasterUpgradeCost(state.swordmasterLevel, 'x1', state.gold, config);
+    if ((state.stats?.totalTaps ?? 0) >= 1 && state.gold.gte(smCost.cost)) {
+      state.ui.tutorialStep = 1;
+      store.saveToStorage();
+      hud.renderTutorial?.(state);
+    }
+  }
+
   function spawnGoldCoins(goldAmount) {
     if (BigNumber.from(goldAmount).lte(0)) return;
     const { x: targetX, y: targetY, frameRect } = getGoldTargetPoint();
@@ -120,6 +130,7 @@ async function bootstrap() {
       if (!chunk.isZero()) {
         const st = store.getState();
         st.gold = st.gold.add(chunk);
+        syncTutorialProgress(st);
         hud.pulseGold();
         audio.playCoin();
         store.notify('gold');
@@ -140,6 +151,14 @@ async function bootstrap() {
   const heroSkillTimers = new Map();
 
   const hud = new HUDController(store, data.skills, data.themes, audio, {
+    onSkipTutorial() {
+      const state = store.getState();
+      if ((state.ui?.tutorialStep ?? 3) >= 3) return;
+      state.ui.tutorialStep = 3;
+      store.saveToStorage();
+      hud.showToast('已跳过新手引导，尽情斩妖除魔', 1800);
+      store.notify('tutorial');
+    },
     onRetryBoss() {
       const state = store.getState();
       if (!state.bossFailed) return;
@@ -280,6 +299,10 @@ async function bootstrap() {
         vfx.spawnEventBanner(`习得神技 · ${sk.name}！`, sk.desc, 'gold', 2.0);
         hud.showToast(`已解锁主动技能「${sk.name}」`);
       }
+      if ((state.ui?.tutorialStep ?? 3) <= 1) {
+        state.ui.tutorialStep = 2;
+        hud.showToast('太棒了！连点满 50 击触发 FEVER 狂热！', 2200);
+      }
       store.notify('upgrade');
     },
     onUpgradeSkill(skillId) {
@@ -300,7 +323,7 @@ async function bootstrap() {
       const state = store.getState();
       const hero = heroById.get(Number(heroId));
       if (!hero) return;
-      const growth = config?.balance?.hero_cost_growth ?? 1.22;
+      const growth = config?.balance?.hero_cost_growth ?? 1.28;
       const prevLv = state.heroes[hero.id] ?? 0;
       const buyInfo = getHeroUpgradeCost(hero.base_cost, prevLv, state.ui.buyMode, state.gold, growth);
       if (!buyInfo.canAfford) return;
@@ -318,6 +341,10 @@ async function bootstrap() {
             vfx.spawnEventBanner(`${hero.name} · Lv.${ms} 突破！`, '强力被动效果已激活', 'gold', 2.0);
           }
         }
+      }
+      if ((state.ui?.tutorialStep ?? 3) <= 1) {
+        state.ui.tutorialStep = 2;
+        hud.showToast('太棒了！连点满 50 击触发 FEVER 狂热！', 2200);
       }
       store.notify('upgrade');
     },
@@ -419,12 +446,12 @@ async function bootstrap() {
   });
 
   // 高频点击与定时器更新时跳过底部列表 DOM 重建；金币入账仅原地刷新可买状态
-  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'stage', 'fairy', 'skill']);
+  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'stage', 'fairy', 'skill', 'tutorial']);
   store.subscribe((state, reason) => {
     hud.render(state);
     if (reason === 'gold') {
       panels.syncAffordability(state);
-    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick' && reason !== 'skill') {
+    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick' && reason !== 'skill' && reason !== 'tutorial') {
       panels.render(state);
     }
     if (SAVE_REASONS.has(reason)) {
@@ -443,6 +470,9 @@ async function bootstrap() {
   });
   window.addEventListener('beforeunload', () => {
     store.saveToStorage();
+  });
+  window.addEventListener('resize', () => {
+    hud.renderTutorial?.(store.getState());
   });
 
   let lastThemeIndex = getStageTheme(store.getState().stage, data.themes).index;
@@ -483,13 +513,13 @@ async function bootstrap() {
       vfx.spawnEventBanner(`踏入新画卷 · ${nextTheme.name}`, `${nextTheme.palette_hint} · 关底「${nextTheme.boss_name}」`, 'purple', 2.4);
     }
 
-    // 逢 5/0 关大 Boss 装备球掉落（首次必掉，后续 35%）
+    // 逢 5/0 关大 Boss 装备球掉落（首次必掉，后续 35%，5/10/15 填满三槽，25 关保底稀有+武器）
     for (const cs of clearedList) {
       if (shouldDropMajorBossEquipment(state, cs)) {
         if (state.pendingEquipmentDrop) {
           salvageEquipmentItem(state, state.pendingEquipmentDrop);
         }
-        const drop = rollEquipmentDrop(cs);
+        const drop = rollStageMajorBossDrop(state, cs);
         state.pendingEquipmentDrop = drop;
         vfx.spawnEventBanner(
           `掉落战利品 · [${drop.rarityLabel}]`,
@@ -872,6 +902,11 @@ async function bootstrap() {
         vfx.triggerShake(3.5);
         vfx.spawnEventBanner('狂热连击燃起！', `满${feverComboTarget}击触发 · 伤害×${mults.feverTapMult} · 暴击+30%`, 'gold', 1.5);
         hud.triggerCutIn('FEVER!', `DAMAGE ×${mults.feverTapMult} · CRIT +30%`, 'swordmaster', 'gold', 760);
+        if ((state.ui?.tutorialStep ?? 3) < 3) {
+          state.ui.tutorialStep = 3;
+          store.saveToStorage();
+          hud.showToast('新手引导完成！尽情斩妖除魔', 2400);
+        }
       }
     }
 
@@ -996,7 +1031,7 @@ async function bootstrap() {
     }
 
     // 4. 伙伴自动协战攻击（攻速受战吼号令 ×2 加成，全员轮番出击）
-    const totalHeroDps = getHeroTotalDps(state, data.heroes, mults.heroDpsMult);
+    const totalHeroDps = getHeroTotalDps(state, data.heroes, mults);
     if (totalHeroDps.gt(0)) {
       heroAttackAcc += dt * mults.skillHeroSpeedMult;
       heroDmgShowAcc += dt;
@@ -1043,7 +1078,7 @@ async function bootstrap() {
         const elapsed = (heroSkillTimers.get(hero.id) ?? 0) + dt * mults.skillHeroSpeedMult * (1 + star * 0.08);
         if (elapsed >= hero.skill.intervalSec) {
           heroSkillTimers.set(hero.id, elapsed - hero.skill.intervalSec);
-          const singleDps = getHeroSingleEffectiveDps(hero, state, mults.heroDpsMult);
+          const singleDps = getHeroSingleEffectiveDps(hero, state, mults, data.heroes);
           let burstDmg = singleDps.mul(hero.skill.dmgMult).mul(1 + star * 0.25);
           if (state.isBoss) burstDmg = burstDmg.mul(mults.bossDmgMult);
           const origin = renderer.triggerHeroSkill(hero.id, hero.skill.color);
@@ -1076,14 +1111,15 @@ async function bootstrap() {
       }
     }
 
-    // 5. Boss 30s 倒计时（超时退回刷怪 + 脉冲「再战头目」）
+    // 5. Boss 30s 倒计时（超时退回刷怪 + 脉冲「再战头目」+ 明确循环提示）
     if (state.isBoss) {
       const beforeSec = Math.ceil(state.bossTimer);
       const bossRes = tickBossTimer(state, dt, mults, config, data.themes);
       if (bossRes.timedOut) {
         vfx.clearBossBanners?.();
         hud.clearCutIn?.();
-        vfx.spawnEventBanner('挑战超时 · 退回刷金', '点击左上角「再战头目」重开', 'crimson', 2.2);
+        vfx.spawnEventBanner('打不过？刷金升级后再战', '当前可无限刷金变强 · 升级后点左上角「再战头目」', 'gold', 3.4);
+        hud.showToast('打不过？刷金升级后再战！升级后点左上角「再战头目」', 3600);
         renderer.triggerMonsterEntrance(false);
         store.notify('stage');
       } else if (Math.ceil(state.bossTimer) !== beforeSec) {

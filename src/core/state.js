@@ -83,6 +83,7 @@ export function serializeState(state) {
     },
     ui: {
       hasTapped: Boolean(state.ui?.hasTapped),
+      tutorialStep: Math.max(0, Math.min(3, Math.floor(state.ui?.tutorialStep ?? 0))),
     },
     stats: {
       totalTaps: Math.max(0, Math.floor(state.stats?.totalTaps ?? 0)),
@@ -186,13 +187,17 @@ export function deserializeState(raw, config = null, data = {}) {
     fresh.settings.muted = Boolean(raw.settings.muted);
     fresh.settings.numberFormat = raw.settings.numberFormat === 'scientific' ? 'scientific' : 'suffix';
   }
-  fresh.ui.hasTapped = Boolean(raw.ui?.hasTapped) || fresh.stats.totalTaps > 0;
   if (raw.stats && typeof raw.stats === 'object') {
     fresh.stats.totalTaps = Math.max(0, Math.floor(Number(raw.stats.totalTaps) || 0));
     fresh.stats.totalKills = Math.max(0, Math.floor(Number(raw.stats.totalKills) || 0));
     fresh.stats.lastSaveTime = Number(raw.stats.lastSaveTime || raw.savedAt) || Date.now();
   }
-  if (fresh.stats.totalTaps > 0) fresh.ui.hasTapped = true;
+  fresh.ui.hasTapped = Boolean(raw.ui?.hasTapped) || fresh.stats.totalTaps > 0;
+  if (raw.ui && raw.ui.tutorialStep !== undefined) {
+    fresh.ui.tutorialStep = Math.max(0, Math.min(3, Math.floor(Number(raw.ui.tutorialStep) || 0)));
+  } else {
+    fresh.ui.tutorialStep = fresh.stats.totalTaps > 0 || fresh.swordmasterLevel > 1 || fresh.stage > 1 ? 3 : 0;
+  }
 
   const mults = computeMultipliers(fresh, data, config);
   fresh.maxMana = mults.manaMax;
@@ -263,7 +268,7 @@ export function createInitialState(config = null) {
     monster: {
       name: '青林小鬼',
       type: 'normal',
-      spriteKey: 'asura_titan',
+      spriteKey: 'mob_c1_pine_goblin',
       hp: initialMonsterHp,
       maxHp: initialMonsterHp,
     },
@@ -327,6 +332,7 @@ export function createInitialState(config = null) {
       buyMode: 'x1',
       settingsOpen: false,
       hasTapped: false,
+      tutorialStep: 0,
     },
 
     settings: {
