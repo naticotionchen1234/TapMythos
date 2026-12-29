@@ -4,19 +4,22 @@ import {
   computeTapDamage,
   getSwordmasterUpgradeCost,
   getHeroUpgradeCost,
-  getHeroDps,
+  getHeroStarUpgradeCost,
+  getHeroTapLinkRatio,
+  getHeroSingleEffectiveDps,
   getHeroTotalDps,
   getSkillEffectMult,
   getSkillUpgradeCost,
+  getSkillManaCost,
   getSkillCooldownSeconds,
   getSkillDurationSeconds,
   getNextArtifactCost,
   getArtifactUpgradeCost,
-  getPrestigeRelics,
+  computePrestigePreview,
 } from '../core/formulas.js';
-import { ROLE_LABELS, getHeroMilestoneItems } from '../data/heroes.js';
+import { ROLE_LABELS, getHeroMilestoneItems, MAX_HERO_STAR } from '../data/heroes.js';
 import { formatArtifactBonus } from '../data/artifacts.js';
-import { EQUIP_SLOTS } from '../data/equipment.js';
+import { EQUIP_SLOTS, getEquipmentEnhanceCost, getEffectiveEquipmentStats, MAX_EQUIP_ENHANCE } from '../data/equipment.js';
 import { canAllocateTalent } from '../data/talents.js';
 import { getPixelIcon } from '../canvas/spriteFactory.js';
 
@@ -96,36 +99,33 @@ export class PanelsController {
     }
 
     this.el.btnPrestige.addEventListener('click', () => {
-      const state = this.store.getState();
-      const unlockStage = this.store.config?.balance?.prestige_unlock_stage ?? 15;
-      const unlocked = state.highestStage >= unlockStage || state.stage >= unlockStage || state.prestigeCount > 0;
-      if (!unlocked) {
-        this.hud.showToast(`通关第 ${unlockStage} 关解锁「轮回转生」（当前 ${state.highestStage}/${unlockStage}）`);
-        return;
-      }
       if (typeof this.callbacks.onOpenPrestige === 'function') {
         this.callbacks.onOpenPrestige();
-      } else {
-        this.hud.showToast('轮回转生结算弹窗将在第 5 步实装');
       }
     });
   }
 
   updateBadgesAndFooter(state) {
     const fmt = state.settings.numberFormat;
-    const mults = computeMultipliers(state, this.data, this.store.config);
+    const cfg = this.store.config;
 
     // 剑圣或已解锁技能可升级 -> 剑圣红点
-    const smCost = getSwordmasterUpgradeCost(state.swordmasterLevel, 'x1', state.gold);
+    const smCost = getSwordmasterUpgradeCost(state.swordmasterLevel, 'x1', state.gold, cfg);
     const anySkillAffordable = this.skills.some((s) => {
       const lv = state.skills?.[s.id]?.level ?? 0;
       if (lv <= 0) return false;
-      return state.gold.gte(getSkillUpgradeCost(s, lv));
+      return state.gold.gte(getSkillUpgradeCost(s, lv, state.stage));
     });
-    const growth = this.store.config?.balance?.hero_cost_growth ?? 1.15;
-    const anyHeroAffordable = this.heroes.some((h) =>
-      getHeroUpgradeCost(h.base_cost, state.heroes[h.id] ?? 0, 'x1', state.gold, growth).canAfford
-    );
+    const growth = cfg?.balance?.hero_cost_growth ?? 1.22;
+    const anyHeroAffordable = this.heroes.some((h) => {
+      const lv = state.heroes[h.id] ?? 0;
+      if (getHeroUpgradeCost(h.base_cost, lv, 'x1', state.gold, growth).canAfford) return true;
+      if (lv > 0) {
+        const starInfo = getHeroStarUpgradeCost(h, state.heroStars?.[h.id] ?? 0, state.stage);
+        if (!starInfo.isMaxed && state.gold.gte(starInfo.cost)) return true;
+      }
+      return false;
+    });
     const ownedCount = Object.keys(state.artifacts ?? {}).length;
     const nextArtifactCost = getNextArtifactCost(ownedCount);
     const canDrawArtifact = state.relics.gte(nextArtifactCost) && ownedCount < this.artifacts.length;
@@ -136,25 +136,31 @@ export class PanelsController {
       return !info.isMaxed && info.canAfford;
     });
     const hasEquipDrop = Boolean(state.pendingEquipmentDrop);
+    const anyEquipEnhanceAffordable = EQUIP_SLOTS.some((slot) => {
+      const item = state.equipment?.[slot.key];
+      if (!item) return false;
+      const enh = getEquipmentEnhanceCost(item, state.stage);
+      return !enh.isMaxed && state.gold.gte(enh.cost);
+    });
     const hasTalentPts = state.talentPointsTotal > state.talentPointsSpent;
 
     this.setBadge('hero', smCost.canAfford || anySkillAffordable);
     this.setBadge('heroes', anyHeroAffordable);
     this.setBadge('artifacts', canDrawArtifact || canUpgradeArtifact);
-    this.setBadge('equipment', hasEquipDrop);
+    this.setBadge('equipment', hasEquipDrop || anyEquipEnhanceAffordable);
     this.setBadge('talents', hasTalentPts);
 
-    // 同步转生按钮
-    const unlockStage = this.store.config?.balance?.prestige_unlock_stage ?? 15;
-    const prestigeUnlocked = state.highestStage >= unlockStage || state.stage >= unlockStage || state.prestigeCount > 0;
-    this.el.btnPrestige.classList.toggle('is-locked', !prestigeUnlocked);
-    if (prestigeUnlocked) {
-      const pendingRelics = getPrestigeRelics(state.stage, unlockStage, mults.relicMult);
-      this.el.prestigeSub.textContent = pendingRelics.gt(0)
-        ? `+${formatBigNumber(pendingRelics, fmt)} 圣物`
-        : `推至第${unlockStage}关可结算`;
+    // 同步转生按钮与收益预览
+    const preview = computePrestigePreview(state, this.data, cfg);
+    this.el.btnPrestige.classList.toggle('is-locked', !preview.canPrestige);
+    if (preview.canPrestige) {
+      const ratioNum = preview.damageGainMult.toNumber();
+      const ratioStr = ratioNum >= 100 ? formatBigNumber(preview.damageGainMult, fmt) : ratioNum.toFixed(2);
+      this.el.prestigeSub.textContent = `+${formatBigNumber(preview.pendingRelics, fmt)}圣物 · 伤害×${ratioStr}`;
+    } else if (preview.unlocked) {
+      this.el.prestigeSub.textContent = `推至第${preview.unlockStage}关可结算 · 点此预览`;
     } else {
-      this.el.prestigeSub.textContent = `第${unlockStage}关解锁 (${state.highestStage}/${unlockStage})`;
+      this.el.prestigeSub.textContent = `第${preview.unlockStage}关解锁 (${preview.highestStage}/${preview.unlockStage}) · 点此预览`;
     }
   }
 
@@ -212,9 +218,10 @@ export class PanelsController {
 
   renderHeroTab(state, fmt) {
     const buyMode = state.ui.buyMode;
-    const mults = computeMultipliers(state, this.data, this.store.config);
-    const smCost = getSwordmasterUpgradeCost(state.swordmasterLevel, buyMode, state.gold);
-    const totalTap = computeTapDamage(state, this.data, this.store.config, { mults, forceCrit: false }).damage;
+    const cfg = this.store.config;
+    const mults = computeMultipliers(state, this.data, cfg);
+    const smCost = getSwordmasterUpgradeCost(state.swordmasterLevel, buyMode, state.gold, cfg);
+    const totalTap = computeTapDamage(state, this.data, cfg, { mults, forceCrit: false }).damage;
     const nextUnlockedSkill = this.skills.find((s) => state.swordmasterLevel < s.unlock_level);
 
     const card = this.createCard({
@@ -233,7 +240,7 @@ export class PanelsController {
     });
     const smBtn = card.querySelector('.btn-upgrade');
     this.affordUpdaters.push((st) => {
-      const next = getSwordmasterUpgradeCost(st.swordmasterLevel, st.ui.buyMode, st.gold);
+      const next = getSwordmasterUpgradeCost(st.swordmasterLevel, st.ui.buyMode, st.gold, cfg);
       this.patchUpgradeButton(smBtn, `升级 +${next.levels}`, `${formatBigNumber(next.cost, st.settings.numberFormat)} 金`, !next.canAfford);
     });
     this.el.list.appendChild(card);
@@ -244,21 +251,26 @@ export class PanelsController {
       const unlocked = state.swordmasterLevel >= skill.unlock_level || lv > 0;
       const effLv = Math.max(1, lv);
       const effPct = Math.round((getSkillEffectMult(effLv) - 1) * 100);
+      const effMana = getSkillManaCost(skill, mults);
       const dur = getSkillDurationSeconds(skill, mults);
       const cd = getSkillCooldownSeconds(skill, mults);
-      const cost = getSkillUpgradeCost(skill, effLv);
+      const cost = getSkillUpgradeCost(skill, effLv, state.stage);
       const canAfford = unlocked && state.gold.gte(cost);
+
+      const modeText = dur > 0
+        ? `持续 ${dur.toFixed(0)}s · 灵力驱动`
+        : `瞬发 (间隔 ${cd.toFixed(1)}s)`;
 
       const skillCard = this.createCard({
         iconKey: skill.iconKey,
         name: skill.name,
-        tag: `耗蓝 ${skill.mana_cost}`,
+        tag: `耗蓝 ${effMana} MP`,
         tagClass: 'tag-utility',
         level: unlocked ? `Lv.${effLv}` : `Lv.${skill.unlock_level}解锁`,
         sub: skill.desc,
         detail: unlocked
-          ? `效果 +${effPct}% · 冷却 ${cd.toFixed(0)}s${dur > 0 ? ` · 持续 ${dur.toFixed(0)}s` : ' · 瞬发'}`
-          : `冷却 ${skill.cooldown}s${skill.duration > 0 ? ` · 持续 ${skill.duration}s` : ' · 瞬发'} · 剑圣 Lv.${skill.unlock_level} 解锁`,
+          ? `效果 +${effPct}% · ${modeText} · 费随关卡涨`
+          : `${modeText} · 剑圣 Lv.${skill.unlock_level} 解锁`,
         extraClass: unlocked ? 'is-skill-unlocked' : '',
         btnTop: unlocked ? '升级 +1' : '未解锁',
         btnCost: unlocked ? `${formatBigNumber(cost, fmt)} 金` : `剑圣Lv.${skill.unlock_level}`,
@@ -269,7 +281,7 @@ export class PanelsController {
         const skBtn = skillCard.querySelector('.btn-upgrade');
         this.affordUpdaters.push((st) => {
           const curLv = Math.max(1, st.skills?.[skill.id]?.level ?? 1);
-          const nextCost = getSkillUpgradeCost(skill, curLv);
+          const nextCost = getSkillUpgradeCost(skill, curLv, st.stage);
           this.patchUpgradeButton(skBtn, '升级 +1', `${formatBigNumber(nextCost, st.settings.numberFormat)} 金`, st.gold.lt(nextCost));
         });
       }
@@ -279,14 +291,20 @@ export class PanelsController {
 
   renderCompanionsTab(state, fmt) {
     const buyMode = state.ui.buyMode;
-    const growth = this.store.config?.balance?.hero_cost_growth ?? 1.15;
-    const mults = computeMultipliers(state, this.data, this.store.config);
+    const cfg = this.store.config;
+    const growth = cfg?.balance?.hero_cost_growth ?? 1.22;
+    const mults = computeMultipliers(state, this.data, cfg);
     const hiredCount = this.heroes.filter((h) => (state.heroes?.[h.id] ?? 0) > 0).length;
     const totalDps = getHeroTotalDps(state, this.heroes, mults.heroDpsMult).mul(mults.skillHeroSpeedMult);
+    const tapDpsEst = computeTapDamage(state, this.data, cfg, { mults, forceCrit: false }).damage.mul(3.5);
+    const combined = totalDps.add(tapDpsEst);
+    const sharePct = combined.gt(0)
+      ? Math.round(Math.min(100, Math.max(0, totalDps.div(combined).toNumber() * 100)))
+      : 0;
 
     const banner = document.createElement('div');
     banner.className = 'panel-summary-banner';
-    banner.innerHTML = `<span>已集结：<strong>${hiredCount} / ${this.heroes.length}</strong> · 伙伴总 DPS：<strong>${formatBigNumber(totalDps, fmt)}</strong></span><span>${this.formatBuyModeLabel(buyMode)}</span>`;
+    banner.innerHTML = `<span>集结 <strong>${hiredCount}/${this.heroes.length}</strong> · 伙伴DPS <strong>${formatBigNumber(totalDps, fmt)}</strong> (占总伤 <strong>${sharePct}%</strong>)</span><span>${this.formatBuyModeLabel(buyMode)}</span>`;
     this.el.list.appendChild(banner);
 
     if (state.pet?.unlocked) {
@@ -298,11 +316,71 @@ export class PanelsController {
 
     for (const hero of this.heroes) {
       const lv = state.heroes[hero.id] ?? 0;
-      const dpsNow = lv > 0 ? getHeroDps(hero, lv).mul(mults.heroDpsMult) : BigNumber.from(hero.base_dps).mul(mults.heroDpsMult);
+      const star = state.heroStars?.[hero.id] ?? 0;
+      const dpsNow = lv > 0
+        ? getHeroSingleEffectiveDps(hero, state, mults.heroDpsMult)
+        : BigNumber.from(hero.base_dps).mul(mults.heroDpsMult);
+      const linkPct = lv > 0
+        ? Math.round(getHeroTapLinkRatio(hero, lv, star) * 100)
+        : Math.round((0.08 + Math.min(9, Math.max(0, (hero.id ?? 1) - 1)) * 0.011) * 100);
       const upgrade = getHeroUpgradeCost(hero.base_cost, lv, buyMode, state.gold, growth);
       const roleLabel = ROLE_LABELS[hero.role] ?? hero.role;
       const milestones = getHeroMilestoneItems(hero.milestones);
       const nextMsLv = milestones.find((m) => lv < m.lv)?.lv ?? null;
+
+      const extraWrap = document.createElement('div');
+      if (hero.skill) {
+        const skLine = document.createElement('div');
+        skLine.className = 'hero-skill-line';
+        skLine.textContent = `绝技·${hero.skill.name}：${hero.skill.desc}`;
+        extraWrap.appendChild(skLine);
+      }
+
+      if (lv > 0) {
+        const starBar = document.createElement('div');
+        starBar.className = 'hero-star-bar';
+        if (star > 0) {
+          const starBadge = document.createElement('span');
+          starBadge.className = 'hero-star-badge';
+          starBadge.textContent = `★${star}`;
+          starBar.appendChild(starBadge);
+        }
+        const starInfo = getHeroStarUpgradeCost(hero, star, state.stage);
+        if (starInfo.isMaxed) {
+          const maxSpan = document.createElement('span');
+          maxSpan.className = 'hero-star-max';
+          maxSpan.textContent = `已满星 ★${MAX_HERO_STAR}`;
+          starBar.appendChild(maxSpan);
+        } else {
+          const starBtn = document.createElement('button');
+          starBtn.type = 'button';
+          const canStar = state.gold.gte(starInfo.cost);
+          starBtn.className = canStar ? 'btn-star-up' : 'btn-star-up is-disabled';
+          starBtn.disabled = !canStar;
+          starBtn.textContent = `升星 ★${starInfo.nextStar} · ${formatBigNumber(starInfo.cost, fmt)}金`;
+          starBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (starBtn.disabled) return;
+            this.callbacks.onStarUpHero?.(hero.id);
+          });
+          starBar.appendChild(starBtn);
+          this.affordUpdaters.push((st) => {
+            const curStar = st.heroStars?.[hero.id] ?? 0;
+            const nxt = getHeroStarUpgradeCost(hero, curStar, st.stage);
+            if (nxt.isMaxed) {
+              starBtn.disabled = true;
+              starBtn.className = 'btn-star-up is-disabled';
+              starBtn.textContent = `已满星 ★${MAX_HERO_STAR}`;
+            } else {
+              const afford = st.gold.gte(nxt.cost);
+              starBtn.disabled = !afford;
+              starBtn.className = afford ? 'btn-star-up' : 'btn-star-up is-disabled';
+              starBtn.textContent = `升星 ★${nxt.nextStar} · ${formatBigNumber(nxt.cost, st.settings.numberFormat)}金`;
+            }
+          });
+        }
+        extraWrap.appendChild(starBar);
+      }
 
       const msRow = document.createElement('div');
       msRow.className = 'milestone-row';
@@ -313,17 +391,18 @@ export class PanelsController {
         chip.textContent = m.label;
         msRow.appendChild(chip);
       }
+      extraWrap.appendChild(msRow);
 
       const card = this.createCard({
         iconKey: `hero_${hero.id}`,
         name: hero.name,
         tag: roleLabel,
         tagClass: 'tag-role',
-        level: `Lv.${lv}`,
+        level: star > 0 ? `Lv.${lv} ★${star}` : `Lv.${lv}`,
         sub: lv > 0
-          ? `当前 DPS：${formatBigNumber(dpsNow, fmt)}`
-          : `初始 DPS：${formatBigNumber(dpsNow, fmt)}`,
-        extraNode: msRow,
+          ? `DPS：${formatBigNumber(dpsNow, fmt)} · 联动点按 +${linkPct}%`
+          : `雇佣即联动点按DPS +${linkPct}%`,
+        extraNode: extraWrap,
         extraClass: lv > 0 ? 'is-owned-hero' : '',
         btnTop: lv === 0 ? `雇佣 +${upgrade.levels}` : `升级 +${upgrade.levels}`,
         btnCost: `${formatBigNumber(upgrade.cost, fmt)} 金`,
@@ -421,13 +500,14 @@ export class PanelsController {
   }
 
   renderEquipmentTab(state) {
+    const fmt = state.settings.numberFormat;
     const drop = state.pendingEquipmentDrop;
     const banner = document.createElement('div');
     banner.className = 'panel-summary-banner';
     const text = document.createElement('span');
     text.innerHTML = drop
       ? `地面掉落：<strong>[${drop.rarityLabel}] ${drop.name}</strong>`
-      : '极简 3 槽装备 · <strong>第 5 关大头目首通必掉</strong>';
+      : '3 槽装备可消耗金币强化 · <strong>费用随关卡涨</strong>';
     banner.appendChild(text);
 
     if (drop) {
@@ -442,21 +522,45 @@ export class PanelsController {
 
     for (const slot of EQUIP_SLOTS) {
       const equipped = state.equipment?.[slot.key];
+      const eff = equipped ? getEffectiveEquipmentStats(equipped) : null;
+      const enhInfo = equipped ? getEquipmentEnhanceCost(equipped, state.stage) : null;
+      const canEnhance = Boolean(equipped && !enhInfo.isMaxed && state.gold.gte(enhInfo.cost));
+
       const card = this.createCard({
         iconKey: slot.iconKey,
         name: equipped ? equipped.name : slot.name,
         tag: equipped ? equipped.rarityLabel : undefined,
         tagClass: equipped ? `tag-rarity-${equipped.rarity}` : '',
-        level: equipped ? `Lv.${equipped.stage}` : '空槽',
-        sub: equipped ? equipped.summaryText : `主词条：${slot.statHint}`,
+        level: equipped ? (eff.enhanceLevel > 0 ? `Lv.${equipped.stage} +${eff.enhanceLevel}` : `Lv.${equipped.stage}`) : '空槽',
+        sub: equipped ? eff.summaryText : `主词条：${slot.statHint}`,
         detail: equipped
-          ? `${slot.name} · 分解可得 ${equipped.salvageRelics} 圣物`
+          ? `${slot.name} · 评分 ${eff.score} · 分解 ${equipped.salvageRelics} 圣物`
           : '逢 5 / 10 关大 Boss 首次必掉，后续 35% 概率掉落',
         extraClass: equipped ? `is-rarity-${equipped.rarity}` : '',
-        btnTop: equipped ? '已穿戴' : '待拾取',
-        btnCost: equipped ? `评分 ${equipped.score}` : '普通→传说',
-        disabled: true,
+        btnTop: equipped ? (enhInfo.isMaxed ? '已满级' : `强化 +${enhInfo.nextLevel}`) : '待拾取',
+        btnCost: equipped ? (enhInfo.isMaxed ? `MAX +${MAX_EQUIP_ENHANCE}` : `${formatBigNumber(enhInfo.cost, fmt)} 金`) : '普通→传说',
+        disabled: !canEnhance,
+        onClick: equipped ? () => this.callbacks.onEnhanceEquipment?.(slot.key) : null,
       });
+
+      if (equipped && !enhInfo.isMaxed) {
+        const eqBtn = card.querySelector('.btn-upgrade');
+        this.affordUpdaters.push((st) => {
+          const item = st.equipment?.[slot.key];
+          if (!item) return;
+          const next = getEquipmentEnhanceCost(item, st.stage);
+          if (next.isMaxed) {
+            this.patchUpgradeButton(eqBtn, '已满级', `MAX +${MAX_EQUIP_ENHANCE}`, true);
+          } else {
+            this.patchUpgradeButton(
+              eqBtn,
+              `强化 +${next.nextLevel}`,
+              `${formatBigNumber(next.cost, st.settings.numberFormat)} 金`,
+              st.gold.lt(next.cost)
+            );
+          }
+        });
+      }
       this.el.list.appendChild(card);
     }
   }

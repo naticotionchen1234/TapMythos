@@ -65,6 +65,7 @@ export function serializeState(state) {
     },
     skills: skillsOut,
     heroes: { ...(state.heroes ?? {}) },
+    heroStars: { ...(state.heroStars ?? {}) },
     artifacts: { ...(state.artifacts ?? {}) },
     equipment: {
       weapon: state.equipment?.weapon ?? null,
@@ -137,6 +138,12 @@ export function deserializeState(raw, config = null, data = {}) {
     }
   }
 
+  if (raw.heroStars && typeof raw.heroStars === 'object') {
+    for (const id of Object.keys(fresh.heroStars)) {
+      fresh.heroStars[id] = Math.max(0, Math.min(5, Math.floor(Number(raw.heroStars[id]) || 0)));
+    }
+  }
+
   fresh.artifacts = {};
   if (raw.artifacts && typeof raw.artifacts === 'object') {
     for (const [id, lv] of Object.entries(raw.artifacts)) {
@@ -190,6 +197,7 @@ export function deserializeState(raw, config = null, data = {}) {
   const mults = computeMultipliers(fresh, data, config);
   fresh.maxMana = mults.manaMax;
   fresh.manaRegen = mults.manaRegen;
+  fresh.skillManaReduce = mults.skillManaReduce ?? 0;
   fresh.mana = Math.max(0, Math.min(fresh.maxMana, Number(raw.mana ?? fresh.maxMana)));
 
   fresh.monster = createMonsterForState(fresh, mults, config, data.themes ?? DEFAULT_STAGE_THEMES);
@@ -200,8 +208,9 @@ export function deserializeState(raw, config = null, data = {}) {
 export function createInitialState(config = null) {
   const balance = config?.balance ?? {};
   const manaMax = balance.base_mana_max ?? 100;
-  const manaRegen = balance.base_mana_regen_per_sec ?? 2.0;
+  const manaRegen = balance.base_mana_regen_per_sec ?? 1.6;
   const bossTimer = balance.boss_timer_seconds ?? 30;
+  const comboTarget = balance.fever?.combo_target ?? 50;
   const initialMonsterHp = getMonsterHp(1, false, false, balance);
 
   const skillDefs = config?.skills ?? DEFAULT_SKILLS;
@@ -219,8 +228,10 @@ export function createInitialState(config = null) {
 
   const heroDefs = config?.heroes ?? DEFAULT_HEROES;
   const heroes = {};
+  const heroStars = {};
   for (const hero of heroDefs) {
     heroes[hero.id] = 0;
+    heroStars[hero.id] = 0;
   }
 
   const talents = {};
@@ -277,9 +288,12 @@ export function createInitialState(config = null) {
     mana: manaMax,
     maxMana: manaMax,
     manaRegen,
+    skillManaReduce: 0,
 
     fever: {
       charge: 0,
+      combo: 0,
+      comboTarget,
       active: false,
       remaining: 0,
       recentTapTimestamps: [],
@@ -293,6 +307,7 @@ export function createInitialState(config = null) {
 
     skills,
     heroes,
+    heroStars,
     artifacts: {},
 
     equipment: {

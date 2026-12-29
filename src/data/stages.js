@@ -711,6 +711,9 @@ export function performPrestige(state, data = {}, config = null, rng = Math.rand
   for (const id of Object.keys(state.heroes ?? {})) {
     state.heroes[id] = 0;
   }
+  for (const id of Object.keys(state.heroStars ?? {})) {
+    state.heroStars[id] = 0;
+  }
   for (const id of Object.keys(state.skills ?? {})) {
     state.skills[id] = {
       level: 0,
@@ -726,8 +729,10 @@ export function performPrestige(state, data = {}, config = null, rng = Math.rand
   state.maxMana = postMults.manaMax;
   state.mana = postMults.manaMax;
   state.manaRegen = postMults.manaRegen;
+  state.skillManaReduce = postMults.skillManaReduce ?? 0;
 
   state.fever.charge = 0;
+  state.fever.combo = 0;
   state.fever.active = false;
   state.fever.remaining = 0;
   state.fever.recentTapTimestamps = [];

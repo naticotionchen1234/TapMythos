@@ -1,8 +1,10 @@
 import { BigNumber } from './bigNumber.js';
+import { getEffectiveEquipmentStats } from '../data/equipment.js';
+import { MAX_HERO_STAR } from '../data/heroes.js';
 
 /**
- * 第 3 步完整数值公式与 7 乘区伤害体系（严格对齐 01 号策划案与 config/game_config.json）
- * TotalDmg = BaseDmg * M_hero * M_artifact * M_gear * M_talent * M_skill * M_fever * M_crit
+ * v3.3 闭环重铸数值公式与 8 乘区伤害体系（对齐 01 号策划案与 config/game_config.json）
+ * TotalDmg = BaseDmg * M_hero * M_artifact * M_gear * M_prestige * M_talent * M_skill * M_fever * M_crit
  */
 
 export function getSwordmasterTapDamage(level) {
@@ -11,18 +13,42 @@ export function getSwordmasterTapDamage(level) {
   return BigNumber.ONE.add(scaling);
 }
 
-export function getSwordmasterUpgradeCost(level, buyMode = 'x1', currentGold = BigNumber.ZERO) {
-  const base = BigNumber.from(5);
-  const growth = 1.08;
+export function getSwordmasterUpgradeCost(level, buyMode = 'x1', currentGold = BigNumber.ZERO, config = null) {
+  const base = BigNumber.from(config?.balance?.swordmaster_cost_base ?? 8);
+  const growth = config?.balance?.swordmaster_cost_growth ?? 1.18;
   const start = Math.max(0, Math.floor(level) - 1);
   return computeGeometricBulkCost(base, growth, start, buyMode, currentGold);
 }
 
-export function getHeroUpgradeCost(baseCost, currentLevel, buyMode = 'x1', currentGold = BigNumber.ZERO, growth = 1.15) {
+export function getHeroUpgradeCost(baseCost, currentLevel, buyMode = 'x1', currentGold = BigNumber.ZERO, growth = 1.22) {
   return computeGeometricBulkCost(BigNumber.from(baseCost), growth, Math.max(0, Math.floor(currentLevel)), buyMode, currentGold);
 }
 
-export function getHeroDps(heroConfig, level) {
+export function getHeroStarUpgradeCost(heroConfig, currentStar = 0, stage = 1) {
+  const star = Math.max(0, Math.floor(currentStar));
+  if (!heroConfig || star >= MAX_HERO_STAR) {
+    return { cost: BigNumber.ZERO, isMaxed: true, nextStar: MAX_HERO_STAR };
+  }
+  const base = Math.max(45, (heroConfig.base_cost ?? 6) * 8);
+  const cost = BigNumber.from(base)
+    .mul(BigNumber.from(3.2).pow(star))
+    .mul(BigNumber.from(1.25).pow(Math.max(0, Math.floor(stage) - 1)))
+    .ceil();
+  return { cost, isMaxed: false, nextStar: star + 1 };
+}
+
+export function getHeroTapLinkRatio(heroConfig, level, starLevel = 0) {
+  if (!heroConfig || level <= 0) return 0;
+  const lv = Math.max(1, Math.floor(level));
+  const star = Math.max(0, Math.floor(starLevel));
+  const tierBase = 0.08 + Math.min(9, Math.max(0, (heroConfig.id ?? 1) - 1)) * 0.011;
+  const lvBonus = 1 + Math.log2(1 + lv) * 0.22;
+  const starBonus = 1 + star * 0.35;
+  const msMult = (lv >= 25 ? 1.3 : 1) * (lv >= 200 ? 1.5 : 1);
+  return tierBase * lvBonus * starBonus * msMult;
+}
+
+export function getHeroDps(heroConfig, level, starLevel = 0) {
   if (!heroConfig || level <= 0) return BigNumber.ZERO;
   let mult = 1;
   if (heroConfig.milestones) {
@@ -30,16 +56,32 @@ export function getHeroDps(heroConfig, level) {
     if (level >= 25 && heroConfig.milestones['25'] === 'self_x3') mult *= 3;
     if (level >= 200 && heroConfig.milestones['200'] === 'self_x4') mult *= 4;
   }
-  return BigNumber.from(heroConfig.base_dps).mul(level).mul(mult);
+  const starMult = Math.pow(1.6, Math.max(0, Math.floor(starLevel)));
+  return BigNumber.from(heroConfig.base_dps).mul(level).mul(mult * starMult);
+}
+
+export function getHeroSingleEffectiveDps(heroConfig, state, heroDpsMult = BigNumber.ONE) {
+  if (!heroConfig) return BigNumber.ZERO;
+  const lv = state?.heroes?.[heroConfig.id] ?? 0;
+  if (lv <= 0) return BigNumber.ZERO;
+  const star = state?.heroStars?.[heroConfig.id] ?? 0;
+  const intrinsic = getHeroDps(heroConfig, lv, star);
+  const refTapBase = getSwordmasterTapDamage(state?.swordmasterLevel ?? 1).mul(3.5);
+  const synergy = refTapBase.mul(getHeroTapLinkRatio(heroConfig, lv, star));
+  return intrinsic.add(synergy).mul(heroDpsMult);
 }
 
 export function getHeroTotalDps(state, heroesConfig = [], heroDpsMult = BigNumber.ONE) {
   let total = BigNumber.ZERO;
   if (!state?.heroes || !Array.isArray(heroesConfig)) return total;
+  const refTapBase = getSwordmasterTapDamage(state?.swordmasterLevel ?? 1).mul(3.5);
   for (const hero of heroesConfig) {
     const lv = state.heroes[hero.id] ?? 0;
     if (lv > 0) {
-      total = total.add(getHeroDps(hero, lv));
+      const star = state.heroStars?.[hero.id] ?? 0;
+      const intrinsic = getHeroDps(hero, lv, star);
+      const synergy = refTapBase.mul(getHeroTapLinkRatio(hero, lv, star));
+      total = total.add(intrinsic).add(synergy);
     }
   }
   return total.mul(heroDpsMult);
@@ -49,12 +91,19 @@ export function getSkillEffectMult(level) {
   return 1 + Math.max(0, Math.floor(level) - 1) * 0.2;
 }
 
-export function getSkillUpgradeCost(skillConfig, currentLevel) {
+export function getSkillUpgradeCost(skillConfig, currentLevel, stage = 1) {
   const unlockLv = skillConfig?.unlock_level ?? 5;
-  const base = Math.ceil(15 * Math.pow(1.18, unlockLv));
+  const base = Math.ceil(30 * Math.pow(1.14, unlockLv));
   return BigNumber.from(base)
-    .mul(BigNumber.from(1.65).pow(Math.max(0, Math.floor(currentLevel) - 1)))
+    .mul(BigNumber.from(1.85).pow(Math.max(0, Math.floor(currentLevel) - 1)))
+    .mul(BigNumber.from(1.25).pow(Math.max(0, Math.floor(stage) - 1)))
     .ceil();
+}
+
+export function getSkillManaCost(skillConfig, mults = null) {
+  const base = skillConfig?.mana_cost ?? 20;
+  const reduce = mults?.skillManaReduce ?? 0;
+  return Math.max(5, Math.round(base * (1 - reduce)));
 }
 
 export function getSkillDurationSeconds(skillConfig, mults = null) {
@@ -64,9 +113,10 @@ export function getSkillDurationSeconds(skillConfig, mults = null) {
 }
 
 export function getSkillCooldownSeconds(skillConfig, mults = null) {
-  const base = skillConfig?.cooldown ?? 15;
+  const base = skillConfig?.cooldown ?? 0;
+  if (base <= 0) return 0;
   const reduce = mults?.skillCdReduce ?? 0;
-  return Math.max(3, base * (1 - reduce));
+  return Math.max(0.5, base * (1 - reduce));
 }
 
 /**
@@ -95,6 +145,7 @@ export function computeMultipliers(state, data = {}, config = null) {
   let tapInheritRatio = 0;
   let manaMaxBonus = 0;
   let skillCdReduce = 0;
+  let skillManaReduce = 0;
 
   for (const h of heroesCfg) {
     const lv = state?.heroes?.[h.id] ?? 0;
@@ -118,7 +169,10 @@ export function computeMultipliers(state, data = {}, config = null) {
       else if (m100 === 'all_gold_20pct') heroGold *= 1.2;
       else if (m100 === 'all_dmg_20pct') heroAllDmg *= 1.2;
       else if (m100 === 'tap_inherit_1_5pct') tapInheritRatio += 0.015;
-      else if (m100 === 'skill_cd_minus_5pct') skillCdReduce += 0.05;
+      else if (m100 === 'skill_cd_minus_5pct') {
+        skillCdReduce += 0.05;
+        skillManaReduce += 0.10;
+      }
       else if (m100 === 'all_dmg_25pct') heroAllDmg *= 1.25;
       else if (m100 === 'tap_inherit_2pct') tapInheritRatio += 0.02;
       else if (m100 === 'hero_dps_35pct') heroDpsBonus *= 1.35;
@@ -154,12 +208,15 @@ export function computeMultipliers(state, data = {}, config = null) {
   const manaRegenMult = 1 + artGourd * 0.15;
   const bossHpScale = Math.max(0.55, 1 - artScythe * 0.03);
 
-  // 3) 3 槽装备加成（第 5 步实装掉落，此处兼容数据结构）
-  const gearAllDmg = equip.weapon?.allDmgMult ?? 1;
-  const gearTapDmg = equip.weapon?.tapDmgMult ?? 1;
-  const gearHeroDps = equip.head?.heroDpsMult ?? 1;
-  const gearGold = equip.charm?.allGoldMult ?? 1;
-  const gearCritChance = equip.charm?.critChanceAdd ?? 0;
+  // 3) 3 槽装备加成（兼容强化等级 +1..+30 与旧存档快照）
+  const wepStats = getEffectiveEquipmentStats(equip.weapon);
+  const headStats = getEffectiveEquipmentStats(equip.head);
+  const charmStats = getEffectiveEquipmentStats(equip.charm);
+  const gearAllDmg = wepStats.allDmgMult;
+  const gearTapDmg = wepStats.tapDmgMult;
+  const gearHeroDps = headStats.heroDpsMult;
+  const gearGold = charmStats.allGoldMult;
+  const gearCritChance = charmStats.critChanceAdd;
 
   // 4) 9 节点天赋树加成（第 6 步实装加点）
   const sharpLv = talents.sharp_edge ?? 0;
@@ -192,12 +249,13 @@ export function computeMultipliers(state, data = {}, config = null) {
   const shadowCloneMult = skillLevelMult('shadow_clone');
   const midasTapGoldRatio = 0.25 * skillLevelMult('hand_of_midas');
 
-  // 汇总 7 大乘区（BigNumber）
+  // 汇总 8 大独立乘区（新增转生永久圣物神威 M_prestige）
   const M_hero_all = BigNumber.from(heroAllDmg);
   const M_artifact_all = BigNumber.from(artAllDmg);
   const M_gear_all = BigNumber.from(gearAllDmg);
+  const M_prestige = getPrestigeDamageMult(state?.totalRelicsEarned ?? 0);
 
-  const allDmg = M_hero_all.mul(M_artifact_all).mul(M_gear_all);
+  const allDmg = M_hero_all.mul(M_artifact_all).mul(M_gear_all).mul(M_prestige);
   const tapDmgMult = BigNumber.from(heroTapDmg).mul(artTapDmg).mul(gearTapDmg).mul(talentTapDmg);
   const heroDpsMult = allDmg.mul(heroDpsBonus).mul(artHeroDps).mul(gearHeroDps).mul(talentHeroDps).mul(skillHeroDpsMult);
   const allGoldMult = BigNumber.from(heroGold).mul(artGoldMult).mul(gearGold).mul(talentGold).mul(skillGoldMult);
@@ -213,11 +271,13 @@ export function computeMultipliers(state, data = {}, config = null) {
       M_hero: M_hero_all,
       M_artifact: M_artifact_all,
       M_gear: M_gear_all,
+      M_prestige,
       M_talent_tap: BigNumber.from(talentTapDmg),
       M_skill_tap: BigNumber.from(skillTapMult),
       M_fever: BigNumber.from(state?.fever?.active ? feverTapMult : 1),
     },
     allDmg,
+    prestigeDmgMult: M_prestige,
     tapDmgMult,
     heroDpsMult,
     skillHeroSpeedMult,
@@ -247,8 +307,9 @@ export function computeMultipliers(state, data = {}, config = null) {
     relicMult,
     skillDurationMult,
     skillCdReduce: Math.min(0.4, skillCdReduce),
+    skillManaReduce: Math.min(0.4, skillManaReduce),
     manaMax: (balance.base_mana_max ?? 100) + manaMaxBonus,
-    manaRegen: (balance.base_mana_regen_per_sec ?? 2.0) * manaRegenMult,
+    manaRegen: (balance.base_mana_regen_per_sec ?? 1.6) * manaRegenMult,
   };
 }
 
@@ -376,9 +437,15 @@ export function getArtifactUpgradeCost(artifactConfig, currentLevel = 1, buyMode
   return { ...raw, isMaxed: false };
 }
 
+export function getPrestigeDamageMult(totalRelicsEarned) {
+  const earned = BigNumber.from(totalRelicsEarned ?? 0);
+  if (earned.lte(0)) return BigNumber.ONE;
+  return BigNumber.ONE.add(earned.mul(0.25));
+}
+
 export function getPrestigeRelics(stage, unlockStage = 15, relicMult = 1) {
   if (stage < unlockStage) return BigNumber.ZERO;
-  return BigNumber.from((stage - 10) / 5).pow(1.85).mul(relicMult).floor();
+  return BigNumber.from((stage - 10) / 5).pow(1.85).mul(5).mul(relicMult).floor();
 }
 
 export function getShrinkEarthRatio(shrinkLevel = 0) {
@@ -394,6 +461,64 @@ export function getPrestigeStartStage(highestStage, shrinkLevel = 0) {
   const ratio = getShrinkEarthRatio(shrinkLevel);
   if (ratio <= 0 || maxSt <= 1) return 1;
   return Math.max(1, Math.min(maxSt - 1, Math.floor(maxSt * ratio)));
+}
+
+export function computePrestigePreview(state, data = {}, config = null) {
+  const unlockStage = config?.balance?.prestige_unlock_stage ?? 15;
+  const mults = computeMultipliers(state, data, config);
+  const currentStage = Math.max(1, Math.floor(state?.stage ?? 1));
+  const highestStage = Math.max(currentStage, Math.floor(state?.highestStage ?? currentStage));
+  const unlocked = highestStage >= unlockStage || currentStage >= unlockStage || (state?.prestigeCount ?? 0) > 0;
+
+  const targetStage = Math.max(currentStage, unlockStage);
+  const pendingRelics = getPrestigeRelics(currentStage, unlockStage, mults.relicMult);
+  const previewRelics = currentStage >= unlockStage
+    ? pendingRelics
+    : getPrestigeRelics(unlockStage, unlockStage, mults.relicMult);
+
+  const earnedBefore = BigNumber.from(state?.totalRelicsEarned ?? 0);
+  const currentPrestigeMult = getPrestigeDamageMult(earnedBefore);
+  const afterPrestigeMult = getPrestigeDamageMult(earnedBefore.add(previewRelics));
+  const damageGainMult = afterPrestigeMult.div(currentPrestigeMult);
+
+  const startStage = getPrestigeStartStage(Math.max(highestStage, targetStage), state?.talents?.shrink_earth ?? 0);
+  const stagesToClimb = Math.max(1, targetStage - startStage);
+  const dmgGainNum = Math.max(1, Math.min(1e6, damageGainMult.toNumber()));
+  const splashFactor = Math.min(4, Math.max(1.5, 1 + (mults.splashMaxCount ?? 2) * 0.55));
+  const speedBoost = Math.min(3.5, Math.max(1, Math.log2(1 + dmgGainNum) * 0.95));
+  const portarFactor = 1 + (mults.portarRate ?? 0.03) * (mults.portarStageSkip ?? 5) * 0.8;
+  const secPerStage = Math.max(2.0, 11.5 / (splashFactor * 0.55 * speedBoost * portarFactor));
+  const estimatedMinutes = Math.max(0.5, Math.round(((stagesToClimb * secPerStage) / 60) * 10) / 10);
+
+  const totalArtifacts = data?.artifacts?.length ?? config?.artifacts?.length ?? 12;
+  let ownedCount = Object.keys(state?.artifacts ?? {}).length;
+  let simRelics = BigNumber.from(state?.relics ?? 0).add(previewRelics);
+  let canDrawCount = 0;
+  while (ownedCount < totalArtifacts) {
+    const drawCost = getNextArtifactCost(ownedCount);
+    if (simRelics.lt(drawCost)) break;
+    simRelics = simRelics.sub(drawCost);
+    ownedCount += 1;
+    canDrawCount += 1;
+  }
+
+  return {
+    unlocked,
+    canPrestige: currentStage >= unlockStage && pendingRelics.gt(0),
+    unlockStage,
+    currentStage,
+    targetStage,
+    highestStage,
+    startStage,
+    pendingRelics,
+    previewRelics,
+    currentPrestigeMult,
+    afterPrestigeMult,
+    damageGainMult,
+    estimatedMinutes,
+    canDrawCount,
+    recommend: dmgGainNum >= 1.5,
+  };
 }
 
 /**

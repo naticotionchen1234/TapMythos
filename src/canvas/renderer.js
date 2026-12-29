@@ -566,6 +566,7 @@ export class BattleRenderer {
     this.cloneStrikeFlash = 0;
 
     this.heroAttackTimers = new Map();
+    this.heroSkillTimers = new Map();
     this.petBlastTime = 0;
     this.midasSparkAcc = 0;
 
@@ -700,6 +701,22 @@ export class BattleRenderer {
         this.vfx.spawnCompanionBolt(fx, fy, titan.x, titan.y, role, hid);
       }
     }
+  }
+
+  triggerHeroSkill(heroId, color = '#FFD000') {
+    const hid = Number(heroId);
+    this.heroSkillTimers.set(hid, { rem: 0.45, dur: 0.45, color });
+    const slot = COMPANION_SLOTS.find((s) => s.id === hid);
+    if (slot) {
+      return {
+        x: this.cssWidth * slot.xRatio,
+        y: this.cssHeight * slot.yRatio - 22,
+      };
+    }
+    return {
+      x: this.cssWidth * 0.5,
+      y: this.cssHeight * 0.80,
+    };
   }
 
   pushSwordmasterAfterimage(key, x, y, facing, rot, sx, sy, tint = 'red', life = 0.19) {
@@ -851,6 +868,12 @@ export class BattleRenderer {
     for (const [id, info] of this.heroAttackTimers.entries()) {
       const next = info.rem - animDt;
       if (next <= 0) this.heroAttackTimers.delete(id);
+      else info.rem = next;
+    }
+
+    for (const [id, info] of this.heroSkillTimers.entries()) {
+      const next = info.rem - animDt;
+      if (next <= 0) this.heroSkillTimers.delete(id);
       else info.rem = next;
     }
 
@@ -1857,6 +1880,16 @@ export class BattleRenderer {
         }
       }
 
+      const skFx = this.heroSkillTimers.get(slot.id);
+      const starLv = state.heroStars?.[slot.id] ?? 0;
+      if (skFx && skFx.rem > 0) {
+        const sp = 1 - skFx.rem / skFx.dur;
+        const hop = Math.sin(sp * Math.PI);
+        oy -= hop * 14;
+        scaleX *= 1 + 0.14 * hop;
+        scaleY *= 1 + 0.14 * hop;
+      }
+
       const cx = baseX + ox;
       const bottomY = baseY + oy;
 
@@ -1867,6 +1900,35 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.ellipse(cx, baseY + 1, dw * 0.36 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // 伙伴升星脚底金环
+      if (starLv > 0) {
+        ctx.save();
+        const sPulse = 0.55 + 0.25 * Math.sin(this.time * 4 + slot.id);
+        ctx.globalAlpha = Math.min(0.95, 0.35 + starLv * 0.12) * sPulse;
+        ctx.strokeStyle = '#FFD000';
+        ctx.lineWidth = 1.6 + starLv * 0.3;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 1, dw * (0.44 + starLv * 0.03), 6.5 + starLv * 0.6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 伙伴释放专属绝技时的爆发光环
+      if (skFx && skFx.rem > 0) {
+        const sp = skFx.rem / skFx.dur;
+        const sg = ctx.createRadialGradient(cx, bottomY - dh * 0.5, 2, cx, bottomY - dh * 0.5, dw * (0.95 + (1 - sp) * 0.35));
+        sg.addColorStop(0, '#FFFFFF');
+        sg.addColorStop(0.45, skFx.color ?? '#FFD000');
+        sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.save();
+        ctx.globalAlpha = sp * 0.85;
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(cx, bottomY - dh * 0.5, dw * (0.95 + (1 - sp) * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // 远程 / 法术施法脚底能量环
       if (castRingAlpha > 0.05) {

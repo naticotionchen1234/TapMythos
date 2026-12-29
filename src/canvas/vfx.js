@@ -25,6 +25,7 @@ export class VFXManager {
     this.warCryWaves = [];
     this.beams = [];
     this.companionBolts = [];
+    this.heroSkills = [];
     this.impactFrames = [];
 
     this.shakeMag = 0;
@@ -38,6 +39,12 @@ export class VFXManager {
 
     this.feverSparkAcc = 0;
     this.petalAcc = 0;
+  }
+
+  clearBossBanners() {
+    this.eventBanners = this.eventBanners.filter(
+      (b) => !b.title?.includes('头目') && !b.title?.includes('巨神')
+    );
   }
 
   spawnEventBanner(title, subtitle = '', tone = 'gold', life = 1.65) {
@@ -604,6 +611,46 @@ export class VFXManager {
     });
   }
 
+  spawnHeroSignatureSkill(hero, fromX, fromY, toX, toY) {
+    const sk = hero?.skill;
+    if (!sk) return;
+    if (this.heroSkills.length >= 10) {
+      this.heroSkills.shift();
+    }
+    const lifeMap = {
+      iaido_triple: 0.56,
+      ofuda_seal: 0.64,
+      buddha_palm: 0.60,
+      shuriken_storm: 0.58,
+      meteor_flame: 0.66,
+      earth_cleave: 0.58,
+      mortar_barrage: 0.66,
+      frost_domain: 0.62,
+      taiji_array: 0.68,
+      asura_rift: 0.66,
+    };
+    const kind = sk.vfxKind ?? 'iaido_triple';
+    this.heroSkills.push({
+      kind,
+      x0: fromX,
+      y0: fromY,
+      x: toX,
+      y: toY,
+      color: sk.color ?? '#FFD000',
+      heroId: hero.id ?? 0,
+      age: 0,
+      life: lifeMap[kind] ?? 0.60,
+    });
+
+    // 配套轻冲击反馈（让每个伙伴绝技都清晰抢眼）
+    this.spawnShockwave(toX, toY, true, false);
+    this.spawnStarburst(toX, toY, kind === 'asura_rift' || kind === 'meteor_flame', true);
+    for (let i = 0; i < 6; i++) {
+      this.emitBossEmbers(toX + (Math.random() * 52 - 26), toY + (Math.random() * 38 - 19), sk.color ?? '#FFD000', 1, false);
+    }
+    this.triggerShake(kind === 'asura_rift' || kind === 'meteor_flame' ? 5.2 : 3.2);
+  }
+
   triggerShake(amplitudePx = 4) {
     this.shakeMag = Math.max(this.shakeMag, amplitudePx);
     this.shakeTime = this.shakeDuration;
@@ -984,6 +1031,13 @@ export class VFXManager {
       }
       if (b.age >= b.life) {
         this.companionBolts.splice(i, 1);
+      }
+    }
+
+    for (let i = this.heroSkills.length - 1; i >= 0; i--) {
+      this.heroSkills[i].age += dt;
+      if (this.heroSkills[i].age >= this.heroSkills[i].life) {
+        this.heroSkills.splice(i, 1);
       }
     }
   }
@@ -1531,6 +1585,11 @@ export class VFXManager {
       ctx.restore();
     }
 
+    // 4.5 10 位伙伴专属可视化绝技特效
+    if (this.heroSkills.length > 0) {
+      this.renderHeroSignatureSkills(ctx);
+    }
+
     // 5. 粒子（速度拉丝火花 / 锐利碎刃 / 花瓣 / 魔烟）
     for (const pt of this.particles) {
       const alpha = 1 - pt.age / pt.life;
@@ -1578,6 +1637,353 @@ export class VFXManager {
     }
 
     ctx.restore();
+  }
+
+  renderHeroSignatureSkills(ctx) {
+    for (const hs of this.heroSkills) {
+      const p = Math.min(1, hs.age / hs.life);
+      const fade = p > 0.62 ? Math.max(0, 1 - (p - 0.62) / 0.38) : 1;
+      const cx = hs.x;
+      const cy = hs.y;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      if (hs.kind === 'iaido_triple') {
+        // 1. 游方剑徒：三连居合斜斩
+        for (let i = 0; i < 3; i++) {
+          const sp = Math.max(0, Math.min(1, (p - i * 0.14) / 0.52));
+          if (sp <= 0 || sp >= 1) continue;
+          ctx.save();
+          ctx.translate(cx + (i - 1) * 16, cy + (i - 1) * 14);
+          ctx.rotate(-0.62 + i * 0.26);
+          ctx.scale(1, 0.44);
+          ctx.globalAlpha = fade * (1 - sp * 0.8);
+          this.drawWhipCrescent(ctx, 74 + i * 10, -1.2, -1.2 + sp * 2.5, 16, '#0D0D10');
+          this.drawWhipCrescent(ctx, 74 + i * 10, -1.1, -1.1 + sp * 2.35, 11, '#E60023');
+          this.drawWhipCrescent(ctx, 74 + i * 10, -0.95, -0.95 + sp * 2.1, 5.5, '#FFD000');
+          ctx.restore();
+        }
+      } else if (hs.kind === 'ofuda_seal') {
+        // 2. 神社巫女：旋转破魔符阵 + 5 枚御札爆散
+        const spin = p * 4.2;
+        const r = 42 + p * 46;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(spin);
+        ctx.strokeStyle = '#E60023';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+        // 五芒星
+        ctx.strokeStyle = '#FFD000';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let k = 0; k <= 5; k++) {
+          const a = -Math.PI * 0.5 + (k * 4 * Math.PI) / 5;
+          const px = Math.cos(a) * r * 0.84;
+          const py = Math.sin(a) * r * 0.84;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          const a = (Math.PI * 2 * i) / 5;
+          const tx = Math.cos(a) * (r + p * 18);
+          const ty = Math.sin(a) * (r + p * 18);
+          ctx.save();
+          ctx.translate(tx, ty);
+          ctx.rotate(a + Math.PI * 0.5);
+          ctx.fillStyle = '#0D0D10';
+          ctx.fillRect(-6, -11, 12, 22);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(-4.5, -9, 9, 18);
+          ctx.fillStyle = '#E60023';
+          ctx.fillRect(-1.5, -6.5, 3, 13);
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (hs.kind === 'buddha_palm') {
+        // 3. 少林行者：金色金刚罗汉巨掌压下
+        const drop = Math.min(1, p / 0.35);
+        const s = 1.9 - 0.9 * (1 - Math.pow(1 - drop, 3));
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+        ctx.strokeStyle = '#FFD000';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56 + p * 26, 0, Math.PI * 2);
+        ctx.stroke();
+        // 简化掌印剪影
+        ctx.fillStyle = 'rgba(255, 208, 0, 0.36)';
+        ctx.strokeStyle = '#0D0D10';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 12, 28, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const fingers = [[-24, -18, -0.35], [-10, -32, -0.12], [6, -34, 0.05], [20, -26, 0.25], [-34, 8, -0.85]];
+        for (const [fx, fy, fr] of fingers) {
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(fr);
+          ctx.fillStyle = '#FFD000';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7.5, 19, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = '#0D0D10';
+        ctx.font = '900 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('佛', 0, 12);
+        ctx.restore();
+      } else if (hs.kind === 'shuriken_storm') {
+        // 4. 暗影忍者：5 枚赤黑回旋手里剑自两侧包夹聚爆
+        for (let i = 0; i < 5; i++) {
+          const t = Math.min(1, p * 1.45 - i * 0.05);
+          if (t < 0) continue;
+          const side = i % 2 === 0 ? -1 : 1;
+          const startX = cx + side * (120 + i * 16);
+          const startY = cy + (i - 2) * 34;
+          const ease = 1 - Math.pow(1 - t, 3);
+          const px = startX + (cx - startX) * ease;
+          const py = startY + (cy - startY) * ease - Math.sin(t * Math.PI) * 26 * side;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(t * 22);
+          ctx.fillStyle = '#0D0D10';
+          for (let b = 0; b < 4; b++) {
+            ctx.rotate(Math.PI * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(0, -3);
+            ctx.lineTo(14, 0);
+            ctx.lineTo(0, 3.5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = '#FF3D5A';
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (hs.kind === 'meteor_flame') {
+        // 5. 离火方士：烈焰陨石天降砸爆
+        const impactT = 0.48;
+        if (p < impactT) {
+          const t = p / impactT;
+          const ease = t * t;
+          const mx = cx + 115 * (1 - ease);
+          const my = cy - 160 * (1 - ease);
+          ctx.strokeStyle = 'rgba(255, 107, 26, 0.72)';
+          ctx.lineWidth = 18;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(mx + 44, my - 62);
+          ctx.lineTo(mx, my);
+          ctx.stroke();
+          ctx.fillStyle = '#0D0D10';
+          ctx.beginPath();
+          ctx.arc(mx, my, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FF6B1A';
+          ctx.beginPath();
+          ctx.arc(mx, my, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFD000';
+          ctx.beginPath();
+          ctx.arc(mx, my, 10, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const ep = (p - impactT) / (1 - impactT);
+          const r = 24 + ep * 96;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.fillStyle = `rgba(255, 107, 26, ${(1 - ep) * 0.6})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FFD000';
+          ctx.lineWidth = Math.max(2, 6 * (1 - ep));
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (hs.kind === 'earth_cleave') {
+        // 6. 玄甲武士：裂地赤金重斩波 + 锯齿地裂
+        const rise = Math.min(1, p / 0.42);
+        ctx.save();
+        ctx.translate(cx, cy + 28);
+        ctx.strokeStyle = '#0D0D10';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(-78, 8);
+        ctx.lineTo(-28, -4);
+        ctx.lineTo(0, 12);
+        ctx.lineTo(36, -6);
+        ctx.lineTo(82, 10);
+        ctx.stroke();
+        ctx.strokeStyle = '#E60023';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // 破空上升斩浪
+        ctx.translate(0, -rise * 64);
+        this.drawWhipCrescent(ctx, 56, -Math.PI * 0.85, -Math.PI * 0.15, 20 * (1 - p * 0.4), '#0D0D10');
+        this.drawWhipCrescent(ctx, 56, -Math.PI * 0.82, -Math.PI * 0.18, 13 * (1 - p * 0.4), '#E60023');
+        this.drawWhipCrescent(ctx, 56, -Math.PI * 0.76, -Math.PI * 0.24, 6 * (1 - p * 0.4), '#FFD000');
+        ctx.restore();
+      } else if (hs.kind === 'mortar_barrage') {
+        // 7. 机关炮匠：三连黄铜炮弹抛物线齐轰
+        for (let i = 0; i < 3; i++) {
+          const t = Math.max(0, Math.min(1, (p - i * 0.14) / 0.56));
+          if (t <= 0) continue;
+          const tx = cx + (i - 1) * 34;
+          const ty = cy + (i === 1 ? -14 : 12);
+          if (t < 0.72) {
+            const ft = t / 0.72;
+            const bx = hs.x0 + (tx - hs.x0) * ft;
+            const by = hs.y0 + (ty - hs.y0) * ft - Math.sin(ft * Math.PI) * 92;
+            ctx.fillStyle = '#0D0D10';
+            ctx.beginPath();
+            ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFD000';
+            ctx.beginPath();
+            ctx.arc(bx, by, 4.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const bp = (t - 0.72) / 0.28;
+            const br = 14 + bp * 38;
+            ctx.fillStyle = `rgba(255, 184, 0, ${(1 - bp) * 0.82})`;
+            ctx.beginPath();
+            ctx.arc(tx, ty, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+        }
+      } else if (hs.kind === 'frost_domain') {
+        // 8. 霜雪剑豪：极冰剑域 6 根冰晶刺爆出 + 六边形寒霜阵
+        const grow = Math.min(1, p / 0.35);
+        ctx.save();
+        ctx.translate(cx, cy + 20);
+        ctx.strokeStyle = '#00E5FF';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i + p * 0.6;
+          const r = 68;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.42);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.42);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        for (let i = 0; i < 6; i++) {
+          const sx = (i - 2.5) * 24;
+          const sh = (46 + (i % 2) * 28) * grow;
+          ctx.fillStyle = '#0D0D10';
+          ctx.beginPath();
+          ctx.moveTo(sx - 9, 4);
+          ctx.lineTo(sx, -sh - 4);
+          ctx.lineTo(sx + 9, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = i % 2 === 0 ? '#00E5FF' : '#D8FAFF';
+          ctx.beginPath();
+          ctx.moveTo(sx - 6, 2);
+          ctx.lineTo(sx, -sh);
+          ctx.lineTo(sx + 6, 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (hs.kind === 'taiji_array') {
+        // 9. 阴阳大宗师：旋转太极八卦法阵
+        const r = 54 + Math.sin(p * Math.PI) * 18;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(p * 4.5);
+        ctx.strokeStyle = '#0D0D10';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#00E5FF';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        // 太极阴阳鱼
+        const tr = r * 0.62;
+        ctx.fillStyle = '#00E5FF';
+        ctx.beginPath();
+        ctx.arc(0, 0, tr, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.fill();
+        ctx.fillStyle = '#FFD000';
+        ctx.beginPath();
+        ctx.arc(0, 0, tr, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.fill();
+        ctx.fillStyle = '#0D0D10';
+        ctx.beginPath();
+        ctx.arc(0, -tr * 0.5, tr * 0.18, 0, Math.PI * 2);
+        ctx.arc(0, tr * 0.5, tr * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+        // 八卦虚线外环
+        ctx.setLineDash([12, 8]);
+        ctx.strokeStyle = '#FFD000';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (hs.kind === 'asura_rift') {
+        // 10. 斩神修罗皇：紫金双十字空间裂隙 + 雷电
+        const open = Math.sin(Math.min(1, p * 1.35) * Math.PI);
+        const w = Math.max(4, 24 * open);
+        const len = 108 + p * 34;
+        ctx.save();
+        ctx.translate(cx, cy);
+        for (const ang of [-0.68, 0.68]) {
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.fillStyle = '#0D0D10';
+          ctx.beginPath();
+          ctx.moveTo(-len, 0);
+          ctx.lineTo(0, -w);
+          ctx.lineTo(len, 0);
+          ctx.lineTo(0, w);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#9B4DFF';
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.92, 0);
+          ctx.lineTo(0, -w * 0.68);
+          ctx.lineTo(len * 0.92, 0);
+          ctx.lineTo(0, w * 0.68);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFD000';
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.82, 0);
+          ctx.lineTo(0, -w * 0.3);
+          ctx.lineTo(len * 0.82, 0);
+          ctx.lineTo(0, w * 0.3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        this.drawLightningArc(ctx, -78, -52, 78, 52, '#B57BFF', '#FFD000', 5, 10);
+        this.drawLightningArc(ctx, -78, 52, 78, -52, '#E60023', '#FFFFFF', 5, 10);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
   }
 
   getSlashPalette(s) {
@@ -1892,6 +2298,7 @@ export class VFXManager {
     this.warCryWaves.length = 0;
     this.beams.length = 0;
     this.companionBolts.length = 0;
+    this.heroSkills.length = 0;
     this.impactFrames.length = 0;
     this.shakeMag = 0;
     this.shakeTime = 0;

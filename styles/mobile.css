@@ -2020,3 +2020,177 @@ button.talent-node:active { transform: translateY(1px); }
   background: var(--p5-cyan);
   border: 1px solid var(--p5-black);
 }
+
+/* ==================== v3.3 闭环重铸版新增样式 ==================== */
+.mana-bar-wrap {
+  position: relative;
+}
+
+.mana-track.is-mana-drain {
+  border-color: var(--p5-red);
+  box-shadow: 0 0 10px rgba(230, 0, 35, 0.85);
+}
+
+.mana-drain-pop {
+  position: absolute;
+  right: 8px;
+  top: -15px;
+  z-index: 8;
+  padding: 0 5px;
+  font-size: 9.5px;
+  font-weight: 900;
+  font-style: italic;
+  color: #fff;
+  background: var(--p5-red);
+  border: 1px solid var(--p5-gold);
+  transform: skewX(-10deg);
+  pointer-events: none;
+  animation: manaDrainFloat 0.65s ease-out forwards;
+}
+
+.mana-drain-pop.is-shortage {
+  background: #0d0d10;
+  color: #ff4d6a;
+  border-color: var(--p5-red);
+}
+
+@keyframes manaDrainFloat {
+  0% { opacity: 0; transform: skewX(-10deg) translateY(4px) scale(0.92); }
+  22% { opacity: 1; transform: skewX(-10deg) translateY(0) scale(1.06); }
+  100% { opacity: 0; transform: skewX(-10deg) translateY(-14px) scale(0.96); }
+}
+
+.skill-btn.is-no-mana .skill-mana-badge {
+  background: var(--p5-red);
+  color: var(--p5-white);
+  border-color: var(--p5-gold);
+}
+
+.hero-skill-line {
+  font-size: clamp(8px, 2.1vw, 9px);
+  font-weight: 800;
+  color: #a64d00;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-star-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.hero-star-badge {
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 0 4px;
+  line-height: 1.3;
+  color: var(--p5-black);
+  background: var(--p5-gold);
+  border: 1px solid var(--p5-black);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-star-up {
+  padding: 1px 6px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.35;
+  color: var(--p5-black);
+  background: var(--p5-gold);
+  border: 1.5px solid var(--p5-black);
+  box-shadow: 1.5px 1.5px 0 var(--p5-red);
+  transform: skewX(-6deg);
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-star-up:active:not(:disabled) {
+  transform: skewX(-6deg) translateY(1px);
+  box-shadow: none;
+}
+
+.btn-star-up:disabled,
+.btn-star-up.is-disabled {
+  background: #2f3445;
+  color: #9ba3b8;
+  border-color: #1c202c;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.hero-star-max {
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #b87e00;
+}
+
+.prestige-roi-banner {
+  padding: 8px 10px;
+  background: linear-gradient(135deg, #1b102c 0%, #2a0d1c 100%);
+  border: 2px solid var(--p5-gold);
+  box-shadow: 3px 3px 0 var(--p5-red);
+  text-align: center;
+}
+
+.prestige-roi-main {
+  font-size: 13px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1.3;
+  color: var(--p5-gold);
+  text-shadow: 1.5px 1.5px 0 #000;
+}
+
+.prestige-roi-sub {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #d8ecf8;
+}
+
+.prestige-badge-rec {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 1px 8px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--p5-black);
+  background: var(--p5-cyan);
+  border: 1px solid var(--p5-black);
+  transform: skewX(-8deg);
+}
+
+.prestige-badge-rec.is-warn {
+  background: #2f3445;
+  color: #ffd000;
+  border-color: #ffd000;
+}
+
+.prestige-badge-rec.is-rec {
+  background: var(--p5-gold);
+  color: var(--p5-black);
+}
+
+.btn-modal-purple:disabled {
+  background: #2f3445;
+  color: #9ba3b8;
+  border-color: #4f566e;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 382px) {
+  .btn-star-up {
+    padding: 1px 4px;
+    font-size: 8px;
+  }
+  .hero-skill-line {
+    font-size: 7.5px;
+  }
+}

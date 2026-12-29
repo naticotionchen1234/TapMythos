@@ -6,23 +6,26 @@ import {
   computePetFlufferDamage,
   getSwordmasterUpgradeCost,
   getSkillUpgradeCost,
+  getSkillManaCost,
   getSkillDurationSeconds,
   getSkillCooldownSeconds,
   getHeroUpgradeCost,
+  getHeroStarUpgradeCost,
+  getHeroSingleEffectiveDps,
   getHeroTotalDps,
   getMonsterGold,
-  getPrestigeRelics,
-  getPrestigeStartStage,
+  computePrestigePreview,
   computeOfflineRewards,
 } from './core/formulas.js';
 import { mergeSkillsConfig, syncSkillUnlocks } from './data/skills.js';
-import { mergeHeroesConfig } from './data/heroes.js';
+import { mergeHeroesConfig, MAX_HERO_STAR } from './data/heroes.js';
 import { mergeArtifactsConfig, drawRandomArtifact, upgradeOwnedArtifact } from './data/artifacts.js';
 import {
   rollEquipmentDrop,
   shouldDropMajorBossEquipment,
   equipItemAndSalvageOld,
   salvageEquipmentItem,
+  enhanceEquippedItem,
 } from './data/equipment.js';
 import { mergeTalentsConfig, syncTalentPoints, allocateTalent, respecTalents } from './data/talents.js';
 import {
@@ -126,12 +129,15 @@ async function bootstrap() {
 
   const maxTps = config?.meta?.max_taps_per_second ?? 25;
   const feverCfg = config?.balance?.fever ?? {};
-  const feverMinTps = feverCfg.charge_min_tps ?? 6;
+  const feverComboTarget = feverCfg.combo_target ?? 50;
+  const feverDecayDelayMs = (feverCfg.combo_decay_delay_sec ?? 2.5) * 1000;
+  const feverDecayPerSec = feverCfg.combo_decay_per_sec ?? 8;
   const skillById = new Map(data.skills.map((s) => [s.id, s]));
   const heroById = new Map(data.heroes.map((h) => [h.id, h]));
   const heroRoleById = new Map(data.heroes.map((h) => [h.id, h.role]));
   const petUnlockStage = config?.balance?.pet_fluffer?.unlock_stage ?? 3;
   const petTapsReq = config?.balance?.pet_fluffer?.taps_per_trigger ?? 20;
+  const heroSkillTimers = new Map();
 
   const hud = new HUDController(store, data.skills, data.themes, audio, {
     onRetryBoss() {
@@ -187,6 +193,8 @@ async function bootstrap() {
       audio.unlock();
       audio.playArtifactDraw();
       vfx.clear();
+      hud.clearCutIn?.();
+      heroSkillTimers.clear();
       renderer.triggerMonsterEntrance(false);
       vfx.spawnEventBanner(
         `轮回转生 · 第 ${res.prestigeCount} 世`,
@@ -203,6 +211,8 @@ async function bootstrap() {
       audio.setMuted(Boolean(st.settings?.muted));
       lastThemeIndex = getStageTheme(st.stage, data.themes).index;
       vfx.clear();
+      hud.clearCutIn?.();
+      heroSkillTimers.clear();
     },
     onConfirmReset() {
       store.resetProgress();
@@ -210,6 +220,8 @@ async function bootstrap() {
       audio.setMuted(Boolean(st.settings?.muted));
       lastThemeIndex = getStageTheme(st.stage, data.themes).index;
       vfx.clear();
+      hud.clearCutIn?.();
+      heroSkillTimers.clear();
       renderer.triggerMonsterEntrance(false);
     },
     onClaimOffline() {
@@ -223,10 +235,13 @@ async function bootstrap() {
         if (st.stage > st.highestStage) st.highestStage = st.stage;
         st.wave = 1;
         st.isBoss = false;
+        st.isMajorBoss = false;
         st.bossFailed = false;
         const m = computeMultipliers(st, data, config);
         st.monster = createMonsterForState(st, m, config, data.themes);
         lastThemeIndex = getStageTheme(st.stage, data.themes).index;
+        vfx.clearBossBanners?.();
+        hud.clearCutIn?.();
       }
       spawnGoldCoins(rw.goldEarned);
       audio.unlock();
@@ -246,17 +261,14 @@ async function bootstrap() {
 
   function openPrestigeModal() {
     const state = store.getState();
-    const unlockStage = config?.balance?.prestige_unlock_stage ?? 15;
-    const mults = computeMultipliers(state, data, config);
-    const pendingRelics = getPrestigeRelics(state.stage, unlockStage, mults.relicMult);
-    const startStage = getPrestigeStartStage(state.highestStage, state.talents?.shrink_earth ?? 0);
-    hud.openPrestigeModal(pendingRelics, startStage, state.stage, state.highestStage, state.settings.numberFormat);
+    const preview = computePrestigePreview(state, data, config);
+    hud.openPrestigeModal(preview, state.settings.numberFormat);
   }
 
   const panels = new PanelsController(store, data, hud, {
     onUpgradeSwordmaster() {
       const state = store.getState();
-      const buyInfo = getSwordmasterUpgradeCost(state.swordmasterLevel, state.ui.buyMode, state.gold);
+      const buyInfo = getSwordmasterUpgradeCost(state.swordmasterLevel, state.ui.buyMode, state.gold, config);
       if (!buyInfo.canAfford) return;
       state.gold = state.gold.sub(buyInfo.cost);
       if (state.gold.isNegative()) state.gold = BigNumber.ZERO;
@@ -275,7 +287,7 @@ async function bootstrap() {
       const skill = skillById.get(skillId);
       const skState = state.skills?.[skillId];
       if (!skill || !skState || skState.level <= 0) return;
-      const cost = getSkillUpgradeCost(skill, skState.level);
+      const cost = getSkillUpgradeCost(skill, skState.level, state.stage);
       if (state.gold.lt(cost)) return;
       state.gold = state.gold.sub(cost);
       skState.level += 1;
@@ -288,7 +300,7 @@ async function bootstrap() {
       const state = store.getState();
       const hero = heroById.get(Number(heroId));
       if (!hero) return;
-      const growth = config?.balance?.hero_cost_growth ?? 1.15;
+      const growth = config?.balance?.hero_cost_growth ?? 1.22;
       const prevLv = state.heroes[hero.id] ?? 0;
       const buyInfo = getHeroUpgradeCost(hero.base_cost, prevLv, state.ui.buyMode, state.gold, growth);
       if (!buyInfo.canAfford) return;
@@ -299,7 +311,7 @@ async function bootstrap() {
       audio.unlock();
       audio.playUpgrade();
       if (prevLv === 0) {
-        vfx.spawnEventBanner(`伙伴加入 · ${hero.name}！`, '已登崖半圆协战', 'cyan', 1.8);
+        vfx.spawnEventBanner(`伙伴加入 · ${hero.name}！`, `已登崖协战 · 绝技「${hero.skill?.name ?? '协击'}」`, 'cyan', 1.8);
       } else {
         for (const ms of [25, 50, 100, 200]) {
           if (prevLv < ms && nextLv >= ms && hero.milestones?.[String(ms)]) {
@@ -308,6 +320,46 @@ async function bootstrap() {
         }
       }
       store.notify('upgrade');
+    },
+    onStarUpHero(heroId) {
+      const state = store.getState();
+      const hero = heroById.get(Number(heroId));
+      if (!hero) return;
+      const lv = state.heroes[hero.id] ?? 0;
+      if (lv <= 0) return;
+      if (!state.heroStars) state.heroStars = {};
+      const curStar = state.heroStars[hero.id] ?? 0;
+      if (curStar >= MAX_HERO_STAR) return;
+      const info = getHeroStarUpgradeCost(hero, curStar, state.stage);
+      if (info.isMaxed || state.gold.lt(info.cost)) {
+        hud.showToast('金币不足，无法升星');
+        return;
+      }
+      state.gold = state.gold.sub(info.cost);
+      if (state.gold.isNegative()) state.gold = BigNumber.ZERO;
+      state.heroStars[hero.id] = info.nextStar;
+      audio.unlock();
+      audio.playArtifactDraw();
+      vfx.spawnEventBanner(`${hero.name} 升星 ★${info.nextStar}！`, '本体 DPS ×1.6 · 联动点按增强', 'gold', 2.0);
+      hud.showToast(`「${hero.name}」升至 ★${info.nextStar}！`, 2000);
+      store.notify('upgrade');
+    },
+    onEnhanceEquipment(slotKey) {
+      const state = store.getState();
+      const res = enhanceEquippedItem(state, slotKey, state.stage);
+      if (!res.ok) {
+        const msgMap = {
+          empty_slot: '该槽位尚未穿戴装备',
+          maxed: '装备已达强化上限 (+30)',
+          no_gold: '金币不足，无法强化',
+        };
+        hud.showToast(msgMap[res.reason] ?? '无法强化');
+        return;
+      }
+      audio.unlock();
+      audio.playUpgrade();
+      hud.showToast(`「${res.item.name}」强化至 +${res.newLevel}！（${res.item.summaryText}）`, 2000);
+      store.notify('equipment');
     },
     onDrawArtifact() {
       const state = store.getState();
@@ -367,12 +419,12 @@ async function bootstrap() {
   });
 
   // 高频点击与定时器更新时跳过底部列表 DOM 重建；金币入账仅原地刷新可买状态
-  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'stage', 'fairy']);
+  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'stage', 'fairy', 'skill']);
   store.subscribe((state, reason) => {
     hud.render(state);
     if (reason === 'gold') {
       panels.syncAffordability(state);
-    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick') {
+    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick' && reason !== 'skill') {
       panels.render(state);
     }
     if (SAVE_REASONS.has(reason)) {
@@ -477,6 +529,12 @@ async function bootstrap() {
       }
       renderer.triggerMonsterEntrance(true);
     } else {
+      if (!state.isBoss) {
+        vfx.clearBossBanners?.();
+        if (res.stageCleared || res.portarJump > 0) {
+          hud.clearCutIn?.();
+        }
+      }
       renderer.triggerMonsterEntrance(state.monster?.behavior === 'colossus');
     }
   }
@@ -657,27 +715,33 @@ async function bootstrap() {
       return;
     }
     if (skState.cooldownRemaining > 0) {
-      hud.showToast(`「${skill.name}」冷却中 (${Math.ceil(skState.cooldownRemaining)}s)`);
+      hud.showToast(`「${skill.name}」调息中 (${skState.cooldownRemaining.toFixed(1)}s)`);
       return;
     }
-    if (state.mana < skill.mana_cost) {
-      hud.showToast(`灵力不足（需 ${skill.mana_cost} MP）`);
+    const mults = computeMultipliers(state, data, config);
+    const manaCost = getSkillManaCost(skill, mults);
+    if (state.mana < manaCost) {
+      hud.pulseManaDrain?.(0, true);
+      hud.showToast(`灵力不足（需 ${manaCost} MP，当前 ${Math.floor(state.mana)}）`);
       return;
     }
 
     audio.unlock();
     audio.playSkillCast(skill.id);
-    const mults = computeMultipliers(state, data, config);
-    state.mana = Math.max(0, state.mana - skill.mana_cost);
+    state.mana = Math.max(0, state.mana - manaCost);
+    hud.pulseManaDrain?.(manaCost, false);
     const cd = getSkillCooldownSeconds(skill, mults);
 
     if (skill.id === 'heavenly_strike') {
       const tc = renderer.getTitanCssCenter();
-      skState.cooldownTotal = cd;
-      skState.cooldownRemaining = cd;
+      if (cd > 0) {
+        skState.cooldownTotal = cd;
+        skState.cooldownRemaining = cd;
+      }
       vfx.spawnHeavenlySword(tc.x, tc.y);
-      vfx.spawnEventBanner('天降圣击！', `伤害 ×${Math.round(mults.heavenlyStrikeMult)} 破空斩落`, 'gold', 1.7);
+      vfx.spawnEventBanner('天降圣击！', `消耗 ${manaCost}MP · 伤害 ×${Math.round(mults.heavenlyStrikeMult)}`, 'gold', 1.7);
       hud.triggerCutIn('天降圣击!', `伤害 ×${Math.round(mults.heavenlyStrikeMult)}`, skill.iconKey, 'gold', 820);
+      store.notify('skill');
       executeStrike(0.5, 0.42, {
         skillMult: mults.heavenlyStrikeMult,
         allowBossSplash: mults.canSplashThroughBoss,
@@ -690,6 +754,8 @@ async function bootstrap() {
     const dur = getSkillDurationSeconds(skill, mults);
     skState.activeTotal = dur;
     skState.activeRemaining = dur;
+    skState.cooldownRemaining = 0;
+    skState.cooldownTotal = 0;
     skState.fromFairy = false;
 
     if (skill.id === 'war_cry') {
@@ -709,7 +775,7 @@ async function bootstrap() {
       vfx.spawnEventBanner('暗影分身！', `8 次/秒自动斩击 (${Math.round(dur)}s)`, 'purple', 1.6);
       hud.triggerCutIn('暗影分身!', 'SHADOW CLONE', skill.iconKey, 'purple', 780);
     }
-    store.notify('tick');
+    store.notify('skill');
   }
 
   function catchFairy() {
@@ -792,6 +858,23 @@ async function bootstrap() {
       state.ui.hasTapped = true;
     }
 
+    // 狂热连击（与手速解耦）：累计满 50 击立即触发 8s FEVER
+    if (!state.fever.active) {
+      const mults = computeMultipliers(state, data, config);
+      state.fever.comboTarget = feverComboTarget;
+      state.fever.combo = Math.min(feverComboTarget, (state.fever.combo ?? 0) + 1);
+      state.fever.charge = state.fever.combo / feverComboTarget;
+      if (state.fever.combo >= feverComboTarget) {
+        state.fever.active = true;
+        state.fever.remaining = mults.feverDuration;
+        state.fever.combo = 0;
+        state.fever.charge = 1;
+        vfx.triggerShake(3.5);
+        vfx.spawnEventBanner('狂热连击燃起！', `满${feverComboTarget}击触发 · 伤害×${mults.feverTapMult} · 暴击+30%`, 'gold', 1.5);
+        hud.triggerCutIn('FEVER!', `DAMAGE ×${mults.feverTapMult} · CRIT +30%`, 'swordmaster', 'gold', 760);
+      }
+    }
+
     const normX = rect.width > 0 ? Math.max(0.1, Math.min(0.9, cssX / rect.width)) : 0.5;
     const normY = rect.height > 0 ? Math.max(0.1, Math.min(0.85, cssY / rect.height)) : 0.43;
     executeStrike(normX, normY, { countForPet: true, manualOrClone: true });
@@ -803,7 +886,7 @@ async function bootstrap() {
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // 主循环：驱动狂热条、Boss 30s 倒计时、被动回蓝、祥瑞精灵、主动技能冷却/暗影分身、伙伴 DPS 自动攻击
+  // 主循环：驱动狂热条、Boss 30s 倒计时、被动回蓝、祥瑞精灵、主动技能冷却/暗影分身、伙伴 DPS 与十绝技
   let lastTime = performance.now();
   let lastHudSync = 0;
   let shadowCloneAcc = 0;
@@ -822,6 +905,7 @@ async function bootstrap() {
     const mults = computeMultipliers(state, data, config);
     state.maxMana = mults.manaMax;
     state.manaRegen = mults.manaRegen;
+    state.skillManaReduce = mults.skillManaReduce ?? 0;
 
     // 0. 灵狐附体天赋：灵兽毛毛每秒自动点击 3 次
     if (state.pet?.unlocked && (state.talents?.fox_spirit ?? 0) > 0) {
@@ -842,38 +926,31 @@ async function bootstrap() {
     state.mana = Math.min(state.maxMana, state.mana + state.manaRegen * dt);
     if (Math.floor(state.mana) !== prevManaInt) hudDirty = true;
 
-    // 2. 狂热连击条（Fever）
+    // 2. 狂热连击条（Combo-Driven Fever）
     const fever = state.fever;
     const prevCharge = fever.charge;
     const prevActive = fever.active;
+    const prevComboInt = Math.floor(fever.combo ?? 0);
     pruneTapTimestamps(fever.recentTapTimestamps, now);
-    const tps = fever.recentTapTimestamps.length;
+    fever.comboTarget = feverComboTarget;
 
     if (fever.active) {
       fever.remaining = Math.max(0, fever.remaining - dt);
       fever.charge = mults.feverDuration > 0 ? fever.remaining / mults.feverDuration : 0;
       if (fever.remaining <= 0) {
         fever.active = false;
+        fever.combo = 0;
         fever.charge = 0;
       }
-    } else if (tps >= feverMinTps) {
-      const chargeRate = 0.24 + Math.min(10, tps - feverMinTps) * 0.03;
-      fever.charge = Math.min(1, fever.charge + chargeRate * dt);
-      if (fever.charge >= 1) {
-        fever.active = true;
-        fever.remaining = mults.feverDuration;
-        vfx.triggerShake(3);
-        vfx.spawnEventBanner('狂热连击燃起！', `伤害×${mults.feverTapMult} · 暴击+30%`, 'gold', 1.4);
-        hud.triggerCutIn('FEVER!', `DAMAGE ×${mults.feverTapMult} · CRIT +30%`, 'swordmaster', 'gold', 760);
-      }
-    } else if (fever.charge > 0 && now - fever.lastTapTime > 350) {
-      fever.charge = Math.max(0, fever.charge - 0.14 * dt);
+    } else if ((fever.combo ?? 0) > 0 && now - fever.lastTapTime > feverDecayDelayMs) {
+      fever.combo = Math.max(0, (fever.combo ?? 0) - feverDecayPerSec * dt);
+      fever.charge = feverComboTarget > 0 ? fever.combo / feverComboTarget : 0;
     }
-    if (prevActive !== fever.active || Math.abs(prevCharge - fever.charge) > 0.004) {
+    if (prevActive !== fever.active || Math.abs(prevCharge - fever.charge) > 0.004 || Math.floor(fever.combo ?? 0) !== prevComboInt) {
       hudDirty = true;
     }
 
-    // 3. 主动技能持续时间与冷却扇形（含暗影分身 8/s 自动挥砍）
+    // 3. 主动技能持续时间与纯耗蓝调息（仅 cd > 0 时进入冷却，含暗影分身 8/s 自动挥砍）
     for (const [id, skState] of Object.entries(state.skills)) {
       if (skState.activeRemaining > 0) {
         const beforeSec = Math.ceil(skState.activeRemaining);
@@ -898,8 +975,13 @@ async function bootstrap() {
           if (!skState.fromFairy) {
             const skDef = skillById.get(id);
             const cd = getSkillCooldownSeconds(skDef, mults);
-            skState.cooldownTotal = cd;
-            skState.cooldownRemaining = cd;
+            if (cd > 0) {
+              skState.cooldownTotal = cd;
+              skState.cooldownRemaining = cd;
+            } else {
+              skState.cooldownTotal = 0;
+              skState.cooldownRemaining = 0;
+            }
           }
           skState.fromFairy = false;
           hudDirty = true;
@@ -950,6 +1032,48 @@ async function bootstrap() {
           hudDirty = true;
         }
       }
+
+      // 4.5 10 位伙伴专属可视化绝技定时触发
+      const titanCenter = renderer.getTitanCssCenter();
+      const fmtNow = state.settings.numberFormat;
+      for (const hero of data.heroes) {
+        const lv = state.heroes[hero.id] ?? 0;
+        if (lv <= 0 || !hero.skill) continue;
+        const star = state.heroStars?.[hero.id] ?? 0;
+        const elapsed = (heroSkillTimers.get(hero.id) ?? 0) + dt * mults.skillHeroSpeedMult * (1 + star * 0.08);
+        if (elapsed >= hero.skill.intervalSec) {
+          heroSkillTimers.set(hero.id, elapsed - hero.skill.intervalSec);
+          const singleDps = getHeroSingleEffectiveDps(hero, state, mults.heroDpsMult);
+          let burstDmg = singleDps.mul(hero.skill.dmgMult).mul(1 + star * 0.25);
+          if (state.isBoss) burstDmg = burstDmg.mul(mults.bossDmgMult);
+          const origin = renderer.triggerHeroSkill(hero.id, hero.skill.color);
+          vfx.spawnHeroSignatureSkill(hero, origin.x, origin.y, titanCenter.x, titanCenter.y);
+          renderer.triggerMonsterHit(origin.x < titanCenter.x ? 1 : -1);
+          vfx.spawnDamageText(0.5, 0.31, formatBigNumber(burstDmg, fmtNow), false, false, {
+            color: hero.skill.color,
+            tag: hero.skill.tag,
+            sizeMult: 0.96,
+          });
+          if (hero.skill.bonusGoldRatio) {
+            const gBonus = getMonsterGold(state.stage, 'normal', mults, config?.balance).mul(hero.skill.bonusGoldRatio).ceil();
+            spawnGoldCoins(gBonus);
+          }
+          if (hero.skill.bonusMana) {
+            state.mana = Math.min(state.maxMana, state.mana + hero.skill.bonusMana);
+            hud.pulseMana();
+          }
+          const skRes = applyDamageWithSplash(state, burstDmg, mults, config, data.themes, { allowBossSplash: false });
+          if (skRes.killedCount > 0) {
+            applyStrikeResult(state, skRes, titanCenter, fmtNow);
+            store.notify(skRes.stageCleared || skRes.enteredBoss || skRes.portarJump > 0 ? 'stage' : 'tap');
+          } else {
+            checkMonsterPhaseTransitions(state, titanCenter);
+            hudDirty = true;
+          }
+        } else {
+          heroSkillTimers.set(hero.id, elapsed);
+        }
+      }
     }
 
     // 5. Boss 30s 倒计时（超时退回刷怪 + 脉冲「再战头目」）
@@ -957,6 +1081,8 @@ async function bootstrap() {
       const beforeSec = Math.ceil(state.bossTimer);
       const bossRes = tickBossTimer(state, dt, mults, config, data.themes);
       if (bossRes.timedOut) {
+        vfx.clearBossBanners?.();
+        hud.clearCutIn?.();
         vfx.spawnEventBanner('挑战超时 · 退回刷金', '点击左上角「再战头目」重开', 'crimson', 2.2);
         renderer.triggerMonsterEntrance(false);
         store.notify('stage');

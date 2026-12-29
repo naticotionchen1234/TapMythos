@@ -1,4 +1,5 @@
 import { formatBigNumber, BigNumber } from '../core/bigNumber.js';
+import { getSkillManaCost } from '../core/formulas.js';
 import { getStageTheme } from '../data/stages.js';
 import { getPixelIcon } from '../canvas/spriteFactory.js';
 
@@ -22,6 +23,7 @@ export class HUDController {
     this.toastTimer = null;
     this.goldPopTimer = null;
     this.manaPopTimer = null;
+    this.manaDrainTimer = null;
     this.fairyPopupTimer = null;
 
     this.el = {
@@ -47,6 +49,7 @@ export class HUDController {
       feverFill: document.getElementById('fever-fill'),
       feverPercent: document.getElementById('fever-percent'),
       skillBar: document.getElementById('skill-bar'),
+      manaBarWrap: document.querySelector('.mana-bar-wrap'),
       manaTrack: document.querySelector('.mana-track'),
       manaFill: document.getElementById('mana-fill'),
       manaText: document.getElementById('mana-text'),
@@ -96,6 +99,17 @@ export class HUDController {
     this.renderSkillButtons();
     this.bindEvents();
     this.render(this.store.getState());
+  }
+
+  clearCutIn() {
+    if (this.cutinTimer) {
+      clearTimeout(this.cutinTimer);
+      this.cutinTimer = null;
+    }
+    if (this.el.p5Cutin) {
+      this.el.p5Cutin.classList.remove('is-active');
+      this.el.p5Cutin.classList.add('hidden');
+    }
   }
 
   triggerCutIn(title, subtitle = '', iconKey = 'swordmaster', tone = 'crimson', durationMs = 850) {
@@ -364,23 +378,48 @@ export class HUDController {
     this.el.equipmentModal?.classList.add('hidden');
   }
 
-  openPrestigeModal(relicsGainBN, startStage, currentStage, highestStage, fmt) {
-    if (!this.el.prestigeModal || !this.el.prestigeModalBody) return;
-    const canConfirm = relicsGainBN.gt(0);
+  openPrestigeModal(preview, fmt) {
+    if (!this.el.prestigeModal || !this.el.prestigeModalBody || !preview) return;
+    const canConfirm = Boolean(preview.canPrestige);
+    const dmgRatioNum = preview.damageGainMult.toNumber();
+    const dmgRatioStr = dmgRatioNum >= 100
+      ? formatBigNumber(preview.damageGainMult, fmt)
+      : dmgRatioNum.toFixed(2);
+    const curMultStr = preview.currentPrestigeMult.toNumber() >= 100
+      ? formatBigNumber(preview.currentPrestigeMult, fmt)
+      : preview.currentPrestigeMult.toNumber().toFixed(2);
+    const afterMultStr = preview.afterPrestigeMult.toNumber() >= 100
+      ? formatBigNumber(preview.afterPrestigeMult, fmt)
+      : preview.afterPrestigeMult.toNumber().toFixed(2);
+
+    const drawNote = preview.canDrawCount > 0
+      ? `可立即抽取 ${preview.canDrawCount} 件新神器`
+      : '可直接强化已有神器';
+    const recClass = !canConfirm ? 'is-warn' : (preview.recommend ? 'is-rec' : '');
+    const recText = !canConfirm
+      ? `尚未解锁 · 推进至第 ${preview.unlockStage} 关开启`
+      : (preview.recommend ? '推荐立即转生！' : '继续推关收益更高');
+
     this.el.prestigeModalBody.innerHTML = `
+      <div class="prestige-roi-banner">
+        <div class="prestige-roi-main">转生后伤害 ×${dmgRatioStr}，预计 ${preview.estimatedMinutes} 分钟回到第 ${preview.targetStage} 关</div>
+        <div class="prestige-roi-sub">永久圣物神威：×${curMultStr} → ×${afterMultStr}（每累计 1 圣物永久 +25% 全伤害）</div>
+        <div class="prestige-badge-rec ${recClass}">${recText}</div>
+      </div>
       <div class="prestige-relic-hero">
-        <div class="modal-eyebrow eyebrow-purple">REINCARNATION</div>
-        <div style="font-size:11px;opacity:0.92">本次转生可结算圣物</div>
-        <div class="prestige-relic-num">+${formatBigNumber(relicsGainBN, fmt)}</div>
-        <div style="font-size:10.5px;opacity:0.9">当前第 ${currentStage} 关 · 历史最高第 ${highestStage} 关</div>
+        <div class="modal-eyebrow eyebrow-purple">${canConfirm ? 'REINCARNATION' : 'PREVIEW · STAGE 15'}</div>
+        <div style="font-size:11px;opacity:0.92">${canConfirm ? '本次转生可结算圣物' : `抵达第 ${preview.unlockStage} 关首次转生预计获得`}</div>
+        <div class="prestige-relic-num">+${formatBigNumber(preview.previewRelics, fmt)}</div>
+        <div style="font-size:10.5px;opacity:0.9">${drawNote} · 最高第 ${preview.highestStage} 关</div>
       </div>
       <div class="prestige-info-list">
-        <div class="prestige-info-item is-reset">将会重置：关卡（回至第 ${startStage} 关）、金币、剑圣、伙伴与技能等级</div>
-        <div class="prestige-info-item">永久保留：圣物、神器、3 槽装备、天赋点、灵兽毛毛与历史最高层</div>
+        <div class="prestige-info-item is-reset">将会重置：关卡（回至第 ${preview.startStage} 关）、金币、剑圣、伙伴等级与星级、主动技能</div>
+        <div class="prestige-info-item">永久保留：圣物、永久全伤害神威、神器、已强化 3 槽装备、天赋点、灵兽毛毛与历史最高层</div>
       </div>
     `;
     if (this.el.btnPrestigeConfirm) {
       this.el.btnPrestigeConfirm.disabled = !canConfirm;
+      this.el.btnPrestigeConfirm.textContent = canConfirm ? '确认转生' : `需到达第 ${preview.unlockStage} 关`;
     }
     this.el.prestigeModal.classList.remove('hidden');
   }
@@ -428,36 +467,94 @@ export class HUDController {
     }, 360);
   }
 
+  pulseManaDrain(cost = 0, isShortage = false) {
+    if (this.el.manaTrack) {
+      this.el.manaTrack.classList.add('is-mana-drain');
+      if (this.manaDrainTimer) clearTimeout(this.manaDrainTimer);
+      this.manaDrainTimer = setTimeout(() => {
+        this.el.manaTrack?.classList.remove('is-mana-drain');
+      }, 280);
+    }
+    if (this.el.manaBarWrap) {
+      const pop = document.createElement('span');
+      pop.className = `mana-drain-pop${isShortage ? ' is-shortage' : ''}`;
+      pop.textContent = isShortage ? '灵力不足' : `-${cost} MP`;
+      this.el.manaBarWrap.appendChild(pop);
+      setTimeout(() => pop.remove(), 660);
+    }
+  }
+
+  /**
+   * 每次波次/阶段切换渲染前统一重置波次与 Boss HUD 字段，杜绝非 Boss 阶段残留 Boss 标签
+   */
+  resetWaveHudFields() {
+    if (this.el.wave) {
+      this.el.wave.textContent = '';
+      this.el.wave.classList.add('hidden');
+    }
+    if (this.el.bossTimer) {
+      this.el.bossTimer.textContent = '';
+      this.el.bossTimer.classList.add('hidden');
+      this.el.bossTimer.classList.remove('is-urgent');
+    }
+    if (this.el.monsterTag) {
+      this.el.monsterTag.textContent = '';
+      this.el.monsterTag.className = 'monster-type-tag hidden';
+    }
+    if (this.el.hpFrame) {
+      this.el.hpFrame.className = 'hp-bar-frame';
+      this.el.hpFrame.dataset.phase = 'normal';
+    }
+    if (this.el.stageScrollBody) {
+      this.el.stageScrollBody.classList.remove('is-boss-retry', 'is-boss-phase', 'is-major-boss-phase');
+    }
+    if (this.el.retryBoss) {
+      this.el.retryBoss.classList.add('hidden');
+    }
+    if (this.el.iconOni) {
+      this.el.iconOni.alt = '怪物标记';
+    }
+  }
+
   render(state) {
     const fmt = state.settings.numberFormat;
     const theme = getStageTheme(state.stage, this.themes);
     const monstersPerStage = this.store.config?.balance?.monsters_per_stage ?? 5;
-    const monsterType = state.monster?.type ?? 'normal';
+    const m = state.monster ?? {};
+    const monsterType = m.type ?? 'normal';
+    const isBossPhase = Boolean(state.isBoss) && (monsterType === 'boss' || monsterType === 'major_boss');
+    const isMajorPhase = isBossPhase && monsterType === 'major_boss';
+
+    // 先统一清零波次/Boss 状态字段，再按当前严格阶段写入
+    this.resetWaveHudFields();
 
     this.el.stageEn.textContent = `STAGE ${state.stage}`;
     this.el.stageCn.textContent = `关卡 ${state.stage}`;
     this.el.themeName.textContent = theme.name;
     this.el.themeName.className = `stage-theme-tag theme-${theme.index}`;
-    this.el.monsterName.textContent = state.monster.name;
+    this.el.monsterName.textContent = m.name ?? '';
 
     if (this.el.battleHint) {
       this.el.battleHint.classList.toggle('is-hidden', Boolean(state.ui.hasTapped));
     }
 
-    // 怪物类型 / 异色 / 护盾 / 编队 / 领主 / 狂暴角标
-    const tagMeta = MONSTER_TAG_META[monsterType];
+    // 怪物类型 / 异色 / 护盾 / 编队 / 领主 / 狂暴角标（严格隔离非 Boss 阶段）
     if (this.el.monsterTag) {
-      const m = state.monster ?? {};
-      if (monsterType === 'boss' && m.enraged) {
+      if (isBossPhase && monsterType === 'boss' && m.enraged) {
         this.el.monsterTag.textContent = '狂暴头目';
         this.el.monsterTag.className = 'monster-type-tag type-enraged';
-      } else if (monsterType === 'boss' && m.isEliteLord) {
+      } else if (isBossPhase && monsterType === 'boss' && m.isEliteLord) {
         this.el.monsterTag.textContent = m.hasShield && !m.shieldBroken ? '护盾领主' : '领主';
         this.el.monsterTag.className = `monster-type-tag ${m.hasShield && !m.shieldBroken ? 'type-shield' : 'type-lord'}`;
-      } else if (monsterType === 'major_boss' && m.enraged) {
+      } else if (isMajorPhase && m.enraged) {
         this.el.monsterTag.textContent = '狂暴巨神';
         this.el.monsterTag.className = 'monster-type-tag type-enraged';
-      } else if (tagMeta) {
+      } else if (isBossPhase && MONSTER_TAG_META[monsterType]) {
+        const tagMeta = MONSTER_TAG_META[monsterType];
+        this.el.monsterTag.textContent = tagMeta.text;
+        this.el.monsterTag.className = `monster-type-tag ${tagMeta.cls}`;
+      } else if (!isBossPhase && monsterType !== 'boss' && monsterType !== 'major_boss' && MONSTER_TAG_META[monsterType]) {
+        const tagMeta = MONSTER_TAG_META[monsterType];
         this.el.monsterTag.textContent = tagMeta.text;
         this.el.monsterTag.className = `monster-type-tag ${tagMeta.cls}`;
       } else if (m.hasShield && !m.shieldBroken) {
@@ -472,30 +569,42 @@ export class HUDController {
       } else if (m.variant && m.variant !== 'normal' && m.variantPrefix) {
         this.el.monsterTag.textContent = m.variantPrefix;
         this.el.monsterTag.className = `monster-type-tag type-var-${m.variant}`;
-      } else {
-        this.el.monsterTag.className = 'monster-type-tag hidden';
       }
     }
 
     // 血条配色模式
     if (this.el.hpFrame) {
-      this.el.hpFrame.className = 'hp-bar-frame';
-      if (state.isMajorBoss) this.el.hpFrame.classList.add('is-boss-mode', 'is-major-boss');
-      else if (state.isBoss) this.el.hpFrame.classList.add('is-boss-mode');
-      else if (monsterType === 'chesterson') this.el.hpFrame.classList.add('is-chesterson');
-      else if (monsterType === 'portar') this.el.hpFrame.classList.add('is-portar');
-      else if (monsterType === 'manni') this.el.hpFrame.classList.add('is-manni');
-      else this.el.hpFrame.classList.add('is-normal-mode');
-      if (state.monster?.enraged) this.el.hpFrame.classList.add('is-enraged');
-      else if (state.monster?.hasShield && !state.monster?.shieldBroken) this.el.hpFrame.classList.add('is-shielded');
+      if (isMajorPhase) {
+        this.el.hpFrame.classList.add('is-boss-mode', 'is-major-boss');
+        this.el.hpFrame.dataset.phase = 'major_boss';
+      } else if (isBossPhase) {
+        this.el.hpFrame.classList.add('is-boss-mode');
+        this.el.hpFrame.dataset.phase = 'boss';
+      } else if (monsterType === 'chesterson') {
+        this.el.hpFrame.classList.add('is-chesterson');
+        this.el.hpFrame.dataset.phase = 'chesterson';
+      } else if (monsterType === 'portar') {
+        this.el.hpFrame.classList.add('is-portar');
+        this.el.hpFrame.dataset.phase = 'portar';
+      } else if (monsterType === 'manni') {
+        this.el.hpFrame.classList.add('is-manni');
+        this.el.hpFrame.dataset.phase = 'manni';
+      } else {
+        this.el.hpFrame.classList.add('is-normal-mode');
+        this.el.hpFrame.dataset.phase = 'normal';
+      }
+      if (isBossPhase && m.enraged) this.el.hpFrame.classList.add('is-enraged');
+      else if (m.hasShield && !m.shieldBroken) this.el.hpFrame.classList.add('is-shielded');
     }
 
     // 关卡波次 / Boss 倒计时 / 超时「再战头目」按钮
     if (this.el.stageScrollBody) {
       this.el.stageScrollBody.classList.toggle('is-boss-retry', Boolean(state.bossFailed));
+      this.el.stageScrollBody.classList.toggle('is-boss-phase', isBossPhase);
+      this.el.stageScrollBody.classList.toggle('is-major-boss-phase', isMajorPhase);
     }
-    if (state.isBoss) {
-      this.el.wave.classList.add('hidden');
+    if (isBossPhase) {
+      if (this.el.iconOni) this.el.iconOni.alt = isMajorPhase ? '巨神标记' : '头目标记';
       this.el.bossTimer.classList.remove('hidden');
       const sec = Math.max(0, Math.ceil(state.bossTimer));
       this.el.bossTimer.textContent = `BOSS: ${sec}s`;
@@ -503,20 +612,21 @@ export class HUDController {
     } else {
       this.el.wave.classList.remove('hidden');
       this.el.wave.textContent = state.bossFailed ? '刷金中' : `${state.wave}/${monstersPerStage}`;
-      this.el.bossTimer.classList.add('hidden');
-      this.el.bossTimer.classList.remove('is-urgent');
     }
     this.el.retryBoss.classList.toggle('hidden', !state.bossFailed);
 
-    const hpPct = state.monster.maxHp.isZero()
+    const hpPct = !m.maxHp || m.maxHp.isZero()
       ? 0
-      : Math.max(0, Math.min(100, state.monster.hp.div(state.monster.maxHp).toNumber() * 100));
+      : Math.max(0, Math.min(100, m.hp.div(m.maxHp).toNumber() * 100));
     this.el.hpFill.style.width = `${hpPct}%`;
-    this.el.hpText.textContent = `${formatBigNumber(state.monster.hp, fmt)} / ${formatBigNumber(state.monster.maxHp, fmt)}`;
+    this.el.hpText.textContent = `${formatBigNumber(m.hp ?? BigNumber.ZERO, fmt)} / ${formatBigNumber(m.maxHp ?? BigNumber.ONE, fmt)}`;
 
     this.el.gold.textContent = formatBigNumber(state.gold, fmt);
     this.el.relics.textContent = formatBigNumber(state.relics, fmt);
 
+    // 狂热连击（满 50 击触发，与手速解耦）
+    const comboTarget = state.fever.comboTarget ?? this.store.config?.balance?.fever?.combo_target ?? 50;
+    const comboNow = Math.floor(state.fever.combo ?? 0);
     const feverPct = Math.max(0, Math.min(100, Math.round(state.fever.charge * 100)));
     const feverActive = Boolean(state.fever.active);
     this.el.feverFill.style.width = `${feverPct}%`;
@@ -531,8 +641,8 @@ export class HUDController {
       if (this.el.feverTitle) this.el.feverTitle.textContent = `狂热燃起 · 伤害×${feverMult} 暴击+30%`;
       this.el.feverPercent.textContent = `${state.fever.remaining.toFixed(1)}s`;
     } else {
-      if (this.el.feverTitle) this.el.feverTitle.textContent = '狂热连击条 (FEVER)';
-      this.el.feverPercent.textContent = `${feverPct}%`;
+      if (this.el.feverTitle) this.el.feverTitle.textContent = `狂热连击 (满${comboTarget}击触发)`;
+      this.el.feverPercent.textContent = `${comboNow}/${comboTarget}`;
     }
 
     const manaPct = state.maxMana > 0 ? Math.max(0, Math.min(100, (state.mana / state.maxMana) * 100)) : 0;
@@ -540,23 +650,30 @@ export class HUDController {
     this.el.manaText.textContent = `${Math.floor(state.mana)} / ${state.maxMana} MP`;
     this.el.manaRegen.textContent = `+${state.manaRegen.toFixed(1)}/s`;
 
-    // 技能状态（解锁、激活发光、冷却扇形遮罩与倒计时、缺蓝置暗）
+    // 技能状态（解锁、激活发光、短调息遮罩、实时耗蓝角标、缺蓝置暗标红）
+    const manaMults = { skillManaReduce: state.skillManaReduce ?? 0 };
     for (const skill of this.skills) {
       const btn = document.getElementById(`skill-btn-${skill.id}`);
       if (!btn) continue;
       const skState = state.skills?.[skill.id] ?? {};
       const unlocked = state.swordmasterLevel >= skill.unlock_level || (skState.level ?? 0) > 0;
+      const effCost = getSkillManaCost(skill, manaMults);
       const activeRem = skState.activeRemaining ?? 0;
       const cdRem = skState.cooldownRemaining ?? 0;
-      const cdTotal = Math.max(0.01, skState.cooldownTotal || skill.cooldown || 15);
+      const cdTotal = Math.max(0.01, skState.cooldownTotal || skill.cooldown || 1.5);
       const isBuffActive = activeRem > 0;
       const isOnCd = !isBuffActive && cdRem > 0;
-      const noMana = unlocked && !isBuffActive && !isOnCd && state.mana < skill.mana_cost;
+      const noMana = unlocked && !isBuffActive && !isOnCd && state.mana < effCost;
 
       btn.classList.toggle('is-locked', !unlocked && !isBuffActive);
       btn.classList.toggle('is-active-buff', isBuffActive);
       btn.classList.toggle('is-cooldown', isOnCd);
       btn.classList.toggle('is-no-mana', noMana);
+
+      const manaBadge = btn.querySelector('.skill-mana-badge');
+      if (manaBadge) {
+        manaBadge.textContent = `${effCost}`;
+      }
 
       const lockBadge = btn.querySelector('.skill-lock-badge');
       if (lockBadge) {
@@ -577,7 +694,7 @@ export class HUDController {
         if (isOnCd) {
           const deg = Math.max(0, Math.min(360, Math.round((cdRem / cdTotal) * 360)));
           cdMask.style.setProperty('--cd-deg', `${deg}deg`);
-          cdText.textContent = `${Math.ceil(cdRem)}s`;
+          cdText.textContent = cdRem < 2 ? `${cdRem.toFixed(1)}s` : `${Math.ceil(cdRem)}s`;
         }
       }
     }
