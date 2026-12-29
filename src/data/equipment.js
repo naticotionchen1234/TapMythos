@@ -193,8 +193,8 @@ export function rollEquipmentDrop(stage, rng = Math.random, forcedSlot = null, f
   let critChanceAdd = 0;
 
   if (slotObj.key === 'weapon') {
-    allDmgMult = Number((1 + 0.35 * power).toFixed(2));
-    tapDmgMult = Number((1 + 0.45 * power).toFixed(2));
+    allDmgMult = Number((1 + 0.16 * power).toFixed(2));
+    tapDmgMult = Number((1 + 0.20 * power).toFixed(2));
   } else if (slotObj.key === 'head') {
     heroDpsMult = Number((1 + 0.65 * power).toFixed(2));
   } else {

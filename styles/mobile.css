@@ -39,7 +39,10 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
+  height: var(--app-vh, 100dvh);
   overflow: hidden;
+  overscroll-behavior: none;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -49,12 +52,6 @@ body {
     radial-gradient(circle at 20% 20%, rgba(230, 0, 35, 0.22) 0%, transparent 45%),
     radial-gradient(circle at 80% 80%, rgba(255, 208, 0, 0.12) 0%, transparent 42%),
     #07070a;
-}
-
-body {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .sr-only {
@@ -87,30 +84,44 @@ body {
   object-fit: contain;
 }
 
-/* 9:16 手机竖屏主框架（PC 居中锁定 430x932，零外部滚动溢出） */
+/* 设计宽 750 等比缩放居中容器（兼容 100dvh、老安卓浏览器地址栏及安全区） */
+#stage-shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  height: var(--app-vh, 100dvh);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* 逻辑舞台固定为 375px 宽（设计稿 750px @2x），整体随屏幕等比缩放 */
 #app-frame {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
+  width: var(--stage-w, 375px);
+  height: var(--stage-h, 740px);
+  flex-shrink: 0;
   overflow: hidden;
   background: var(--p5-black);
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transform: scale(var(--stage-scale, 1));
+  transform-origin: center center;
+  will-change: transform;
 }
 
-@media (min-width: 481px) {
-  #app-frame {
-    width: 430px;
-    height: min(932px, calc(100dvh - 16px));
-    max-height: 932px;
-    border: 3px solid var(--p5-red);
-    box-shadow:
-      0 0 0 2px var(--p5-gold),
-      0 24px 68px rgba(0, 0, 0, 0.88);
-  }
+#stage-shell.is-desktop-frame #app-frame {
+  border: 3px solid var(--p5-red);
+  box-shadow:
+    0 0 0 2px var(--p5-gold),
+    0 24px 68px rgba(0, 0, 0, 0.88);
 }
 
 /* ==================== 启动闪屏（Boot Splash） ==================== */
@@ -210,7 +221,7 @@ body {
 #top-hud {
   flex: 0 0 10%;
   height: 10%;
-  min-height: 0;
+  min-height: 68px;
   display: grid;
   grid-template-columns: minmax(76px, 0.92fr) minmax(0, 1.56fr) minmax(88px, 0.98fr);
   align-items: center;
@@ -257,7 +268,7 @@ body {
 }
 
 .stage-label-en {
-  font-size: clamp(8.5px, 2.2vw, 10px);
+  font-size: 9px;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.06em;
@@ -265,7 +276,7 @@ body {
 }
 
 .stage-label-cn {
-  font-size: clamp(12px, 3.3vw, 14.5px);
+  font-size: 13px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
@@ -282,7 +293,7 @@ body {
 }
 
 .hud-wave-badge {
-  font-size: clamp(8.5px, 2.2vw, 10px);
+  font-size: 9.5px;
   font-weight: 900;
   color: var(--p5-white);
   background: var(--p5-black);
@@ -291,7 +302,7 @@ body {
 }
 
 .hud-boss-timer {
-  font-size: clamp(8.5px, 2.2vw, 10px);
+  font-size: 9.5px;
   font-weight: 900;
   color: var(--p5-gold);
   background: var(--p5-black);
@@ -325,7 +336,7 @@ body {
 }
 
 .stage-theme-tag {
-  font-size: clamp(8.5px, 2.2vw, 10px);
+  font-size: 9.5px;
   font-weight: 900;
   padding: 0 5px;
   line-height: 1.3;
@@ -338,7 +349,7 @@ body {
 }
 
 .monster-name {
-  font-size: clamp(11.5px, 3vw, 13.5px);
+  font-size: 12.5px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
@@ -394,7 +405,7 @@ body {
   position: relative;
   z-index: 1;
   transform: skewX(10deg);
-  font-size: clamp(10px, 2.6vw, 11.5px);
+  font-size: 10.5px;
   font-weight: 900;
   color: var(--p5-white);
   text-shadow: 0 1px 2px #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000;
@@ -422,12 +433,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 3px;
   background: #14161f;
   border: 1.5px solid var(--p5-gold);
   box-shadow: 2px 2px 0 var(--p5-black);
   transform: skewX(-10deg);
-  padding: 1px 6px;
+  padding: 1px 5px;
   min-width: 0;
   transition: transform 90ms ease, background-color 120ms ease;
 }
@@ -443,13 +454,13 @@ body {
 }
 
 .res-icon {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
 
 .res-value {
-  font-size: clamp(10px, 2.6vw, 11.5px);
+  font-size: 10.5px;
   font-weight: 900;
   color: var(--p5-gold);
   overflow: hidden;
@@ -463,8 +474,8 @@ body {
 }
 
 .btn-settings {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 3px;
   flex-shrink: 0;
   display: flex;
@@ -539,7 +550,7 @@ body {
   left: 50%;
   transform: translateX(-50%) skewX(-10deg);
   padding: 3px 14px;
-  font-size: clamp(11px, 3vw, 12.5px);
+  font-size: 11.5px;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.06em;
@@ -643,7 +654,7 @@ body {
 }
 
 .fever-title {
-  font-size: clamp(9.5px, 2.5vw, 10.5px);
+  font-size: 10px;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.04em;
@@ -655,7 +666,7 @@ body {
 }
 
 .fever-percent {
-  font-size: clamp(9.5px, 2.5vw, 10.5px);
+  font-size: 10px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-gold);
@@ -764,7 +775,7 @@ body {
 .skill-name {
   position: relative;
   z-index: 4;
-  font-size: clamp(7.5px, 2.0vw, 9px);
+  font-size: 8.5px;
   font-weight: 900;
   line-height: 1.08;
   padding: 1px 2px 0;
@@ -840,7 +851,7 @@ body {
   position: relative;
   z-index: 1;
   transform: skewX(10deg);
-  font-size: clamp(9.5px, 2.5vw, 10.5px);
+  font-size: 10px;
   font-weight: 900;
   color: var(--p5-white);
   text-shadow: 0 1px 2px #000, 1px 0 0 #000, -1px 0 0 #000;
@@ -852,7 +863,7 @@ body {
   right: 8px;
   z-index: 1;
   transform: skewX(10deg);
-  font-size: clamp(8.5px, 2.2vw, 9.5px);
+  font-size: 9px;
   font-weight: 900;
   color: var(--p5-gold);
   text-shadow: 0 1px 2px #000;
@@ -910,7 +921,7 @@ body {
 }
 
 .tab-label-cn {
-  font-size: clamp(11.5px, 3.1vw, 13px);
+  font-size: 12px;
   font-weight: 900;
   font-style: italic;
 }
@@ -1028,7 +1039,7 @@ body {
 }
 
 .item-name {
-  font-size: clamp(12px, 3.2vw, 13.5px);
+  font-size: 12.5px;
   font-weight: 900;
   color: var(--p5-black);
   white-space: nowrap;
@@ -1037,7 +1048,7 @@ body {
 }
 
 .item-level {
-  font-size: clamp(9.5px, 2.4vw, 10.5px);
+  font-size: 10px;
   font-weight: 900;
   color: var(--p5-gold);
   background: var(--p5-black);
@@ -1065,7 +1076,7 @@ body {
 .item-tag.tag-role { background: #262936; color: var(--p5-white); }
 
 .item-sub {
-  font-size: clamp(9.5px, 2.5vw, 10.5px);
+  font-size: 10px;
   font-weight: 800;
   color: #1f222e;
   white-space: nowrap;
@@ -1074,7 +1085,7 @@ body {
 }
 
 .item-sub-detail {
-  font-size: clamp(8.5px, 2.2vw, 9.5px);
+  font-size: 9px;
   font-weight: 700;
   color: #505668;
   white-space: nowrap;
@@ -1122,13 +1133,13 @@ body {
 }
 
 .btn-upgrade-top {
-  font-size: clamp(10px, 2.5vw, 11px);
+  font-size: 10.5px;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .btn-upgrade-cost {
-  font-size: clamp(9px, 2.4vw, 10px);
+  font-size: 9.5px;
   font-weight: 900;
   color: var(--p5-gold);
   font-variant-numeric: tabular-nums;
@@ -1150,7 +1161,7 @@ body {
   border: 1.5px solid #2e3346;
   border-left: 4px solid var(--p5-gold);
   color: var(--p5-white);
-  font-size: clamp(9.5px, 2.5vw, 10.5px);
+  font-size: 10px;
   font-weight: 800;
 }
 
@@ -1201,7 +1212,7 @@ body {
 
 .talent-col-title {
   text-align: center;
-  font-size: clamp(10.5px, 2.7vw, 11.5px);
+  font-size: 11px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
@@ -1230,7 +1241,7 @@ body {
 }
 
 .talent-node-name {
-  font-size: clamp(10.5px, 2.7vw, 11.5px);
+  font-size: 11px;
   font-weight: 900;
   color: var(--p5-black);
 }
@@ -1271,7 +1282,7 @@ body {
 
 .btn-bulk {
   padding: 0 9px;
-  font-size: clamp(10.5px, 2.7vw, 11.5px);
+  font-size: 11px;
   font-weight: 900;
   font-style: italic;
   background: #1b1e29;
@@ -1319,7 +1330,7 @@ body {
 }
 
 .prestige-main {
-  font-size: clamp(10px, 2.6vw, 11.5px);
+  font-size: 10.5px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
@@ -1331,7 +1342,7 @@ body {
 }
 
 .prestige-sub {
-  font-size: clamp(8.5px, 2.1vw, 9.5px);
+  font-size: 9px;
   font-weight: 900;
   color: var(--p5-gold);
   white-space: nowrap;
@@ -1540,45 +1551,6 @@ body {
   z-index: 40;
 }
 
-/* 375x667 极小屏微调 */
-@media (max-height: 700px) {
-  .panel-tabs {
-    flex-basis: 32px;
-    height: 32px;
-  }
-  .panel-footer {
-    flex-basis: 38px;
-    height: 38px;
-  }
-  .item-card {
-    padding: 4px 6px;
-    gap: 6px;
-  }
-  .item-icon-box {
-    width: 34px;
-    height: 34px;
-  }
-  .item-icon-box img {
-    width: 30px;
-    height: 30px;
-  }
-  .hp-bar-frame {
-    height: 20px;
-  }
-  .mana-bar-wrap {
-    flex-basis: 14px;
-    height: 14px;
-  }
-  .skill-icon {
-    height: calc(100% - 13px);
-  }
-  .skill-lock-badge,
-  .skill-mana-badge {
-    font-size: 7px;
-    padding: 0 2px;
-  }
-}
-
 /* ==================== Boss 战、特殊怪与祥瑞精灵 ==================== */
 .stage-scroll-body.is-boss-retry .stage-sub-row {
   display: none;
@@ -1649,23 +1621,6 @@ body {
 .hp-bar-frame.is-enraged {
   border-color: var(--p5-gold);
   box-shadow: 0 0 10px rgba(230, 0, 35, 0.78), 3px 3px 0 var(--p5-red);
-}
-
-@media (max-width: 382px) {
-  .hud-res-row {
-    padding: 1px 4px;
-    gap: 3px;
-  }
-  .res-icon {
-    width: 12px;
-    height: 12px;
-  }
-  .res-value {
-    font-size: 9.5px;
-    letter-spacing: -0.2px;
-    overflow: visible;
-    text-overflow: clip;
-  }
 }
 
 .hp-bar-frame.is-major-boss {
@@ -2067,7 +2022,7 @@ button.talent-node:active { transform: translateY(1px); }
 }
 
 .hero-skill-line {
-  font-size: clamp(8px, 2.1vw, 9px);
+  font-size: 8.5px;
   font-weight: 800;
   color: #a64d00;
   white-space: nowrap;
@@ -2185,16 +2140,6 @@ button.talent-node:active { transform: translateY(1px); }
   cursor: not-allowed;
 }
 
-@media (max-width: 382px) {
-  .btn-star-up {
-    padding: 1px 4px;
-    font-size: 8px;
-  }
-  .hero-skill-line {
-    font-size: 7.5px;
-  }
-}
-
 /* ==================== v3.4 节奏精调版 · 刷金提示与三步新手引导 ==================== */
 .tutorial-banner {
   position: absolute;
@@ -2232,7 +2177,7 @@ button.talent-node:active { transform: translateY(1px); }
 
 .tutorial-step-text {
   min-width: 0;
-  font-size: clamp(10px, 2.7vw, 11.5px);
+  font-size: 10.5px;
   font-weight: 900;
   color: var(--p5-white);
   white-space: nowrap;
@@ -2275,7 +2220,7 @@ button.talent-node:active { transform: translateY(1px); }
 }
 
 .farm-loop-text {
-  font-size: clamp(10px, 2.7vw, 11.5px);
+  font-size: 10.5px;
   font-weight: 900;
   color: var(--p5-gold);
   white-space: nowrap;
@@ -2346,22 +2291,4 @@ button.talent-node:active { transform: translateY(1px); }
   to { box-shadow: 0 0 0 3px #ffd000, 0 0 18px rgba(255, 208, 0, 1) !important; }
 }
 
-@media (max-width: 382px) {
-  .tutorial-banner,
-  .farm-loop-hint {
-    padding: 3px 6px;
-    gap: 4px;
-  }
-  .tutorial-step-text,
-  .farm-loop-text {
-    font-size: 9.5px;
-  }
-}
-
-@media (max-height: 700px) {
-  .tutorial-banner,
-  .farm-loop-hint {
-    top: 5px;
-  }
-}
 

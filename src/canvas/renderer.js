@@ -126,9 +126,9 @@ const ENEMY_PROFILES = {
   titan_wood_asura: {
     key: 'titan_wood_asura',
     spriteKey: 'titan_wood_asura',
-    heightRatio: 0.78,
-    majorHeightRatio: 0.84,
-    anchorYRatio: 0.81,
+    heightRatio: 0.70,
+    majorHeightRatio: 0.72,
+    anchorYRatio: 0.83,
     isColossal: true,
     bossFx: 'wood',
     haloColor: 'rgba(0, 230, 118, 0.30)',
@@ -142,9 +142,9 @@ const ENEMY_PROFILES = {
   titan_storm_asura: {
     key: 'titan_storm_asura',
     spriteKey: 'titan_storm_asura',
-    heightRatio: 0.78,
-    majorHeightRatio: 0.84,
-    anchorYRatio: 0.81,
+    heightRatio: 0.70,
+    majorHeightRatio: 0.72,
+    anchorYRatio: 0.83,
     isColossal: true,
     bossFx: 'storm',
     haloColor: 'rgba(0, 229, 255, 0.34)',
@@ -158,9 +158,9 @@ const ENEMY_PROFILES = {
   titan_flame_asura: {
     key: 'titan_flame_asura',
     spriteKey: 'titan_flame_asura',
-    heightRatio: 0.78,
-    majorHeightRatio: 0.84,
-    anchorYRatio: 0.81,
+    heightRatio: 0.70,
+    majorHeightRatio: 0.72,
+    anchorYRatio: 0.83,
     isColossal: true,
     bossFx: 'flame',
     haloColor: 'rgba(255, 92, 24, 0.38)',
@@ -174,9 +174,9 @@ const ENEMY_PROFILES = {
   titan_frost_asura: {
     key: 'titan_frost_asura',
     spriteKey: 'titan_frost_asura',
-    heightRatio: 0.78,
-    majorHeightRatio: 0.84,
-    anchorYRatio: 0.81,
+    heightRatio: 0.70,
+    majorHeightRatio: 0.72,
+    anchorYRatio: 0.83,
     isColossal: true,
     bossFx: 'frost',
     haloColor: 'rgba(0, 229, 255, 0.36)',
@@ -190,9 +190,9 @@ const ENEMY_PROFILES = {
   titan_chaos_god: {
     key: 'titan_chaos_god',
     spriteKey: 'titan_chaos_god',
-    heightRatio: 0.78,
-    majorHeightRatio: 0.84,
-    anchorYRatio: 0.81,
+    heightRatio: 0.70,
+    majorHeightRatio: 0.72,
+    anchorYRatio: 0.83,
     isColossal: true,
     bossFx: 'chaos',
     haloColor: 'rgba(155, 77, 255, 0.40)',
@@ -593,23 +593,29 @@ export class BattleRenderer {
   }
 
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const parent = this.canvas.parentElement;
-    const width = Math.max(100, parent ? parent.clientWidth : 390);
-    const height = Math.max(100, parent ? parent.clientHeight : 368);
+    const width = Math.max(100, parent ? parent.clientWidth : 375);
+    const height = Math.max(100, parent ? parent.clientHeight : 330);
+
+    const frame = this.overlayCanvas?.parentElement || document.getElementById('app-frame');
+    let stageScale = 1;
+    if (frame && frame.clientWidth > 0) {
+      const fRect = frame.getBoundingClientRect();
+      if (fRect.width > 0) stageScale = fRect.width / frame.clientWidth;
+    }
+    const dpr = Math.min(2.5, Math.max(1, (window.devicePixelRatio || 1) * stageScale));
 
     let fw = 0;
     let fh = 0;
     if (this.overlayCanvas) {
-      const frame = this.overlayCanvas.parentElement;
       fw = Math.max(100, frame ? frame.clientWidth : width);
-      fh = Math.max(100, frame ? frame.clientHeight : 844);
+      fh = Math.max(100, frame ? frame.clientHeight : 740);
     }
 
     if (
       width === this.cssWidth &&
       height === this.cssHeight &&
-      dpr === this.dpr &&
+      Math.abs(dpr - this.dpr) < 0.01 &&
       fw === this.overlayCssWidth &&
       fh === this.overlayCssHeight
     ) {
@@ -642,18 +648,21 @@ export class BattleRenderer {
     };
   }
 
-  getTitanScreenPoint(appFrameRect) {
+  getTitanScreenPoint(appFrameRect, scaleX = 1, scaleY = 1) {
     const canvasRect = this.canvas.getBoundingClientRect();
     const { x, y } = this.getTitanCssCenter();
+    const sx = scaleX > 0 ? scaleX : 1;
+    const sy = scaleY > 0 ? scaleY : 1;
     return {
-      x: (canvasRect.left - appFrameRect.left) + x,
-      y: (canvasRect.top - appFrameRect.top) + y,
+      x: (canvasRect.left - appFrameRect.left) / sx + x,
+      y: (canvasRect.top - appFrameRect.top) / sy + y,
     };
   }
 
-  getCliffGroundY(appFrameRect) {
+  getCliffGroundY(appFrameRect, scaleY = 1) {
     const canvasRect = this.canvas.getBoundingClientRect();
-    return (canvasRect.top - appFrameRect.top) + canvasRect.height * 0.84;
+    const sy = scaleY > 0 ? scaleY : 1;
+    return (canvasRect.top - appFrameRect.top) / sy + this.cssHeight * 0.84;
   }
 
   hitTestFairy(cssX, cssY) {
@@ -1157,16 +1166,26 @@ export class BattleRenderer {
     const ih = baseImg.naturalHeight || baseImg.height;
     const hRatio = state.isMajorBoss && profile.majorHeightRatio ? profile.majorHeightRatio : profile.heightRatio;
     const rawScaleMult = monster.scaleMult ?? 1.0;
-    const baseHeight = Math.min(this.cssHeight * 0.82, this.cssHeight * hRatio * rawScaleMult);
-    const baseScale = baseHeight / ih;
-
     const behavior = monster.behavior ?? (profile.isColossal ? 'colossus' : 'standard');
     const isEnraged = Boolean(monster.enraged);
+    const accessories = Array.isArray(monster.accessories) ? monster.accessories : [];
+    const hasCrown = accessories.includes('crown_horns');
+    const hasTopHalo = accessories.includes('halo_wheel') || accessories.includes('thunder_drums');
+    const hoverAmp = (profile.hoverAmp || behavior === 'hover') ? (profile.hoverAmp || 7) : 0;
+    const topSafeMargin = Math.max(
+      this.cssHeight * 0.08,
+      24 + (hasCrown ? 22 : 0) + (hasTopHalo ? 10 : 0) + hoverAmp
+    );
+    const maxSafeHeight = Math.max(88, (anchorBottomY - topSafeMargin) / 1.045);
+    const baseHeight = Math.min(this.cssHeight * 0.76, this.cssHeight * hRatio * rawScaleMult, maxSafeHeight);
+    const maxSafeWidth = this.cssWidth * 0.92;
+    const baseScale = Math.min(baseHeight / ih, maxSafeWidth / iw);
+
     const breathSpeed = isEnraged ? 4.4 : (behavior === 'colossus' ? 2.0 : (behavior === 'agile' ? 4.2 : 3.0));
     const breath = Math.sin(this.time * breathSpeed);
     let scaleY = 1 + (behavior === 'colossus' ? 0.028 : 0.036) * breath;
     let scaleX = 1 - (behavior === 'colossus' ? 0.014 : 0.018) * breath;
-    let dropOffsetY = (profile.hoverAmp || behavior === 'hover') ? Math.sin(this.time * 2.6) * (profile.hoverAmp || 7) : 0;
+    let dropOffsetY = hoverAmp > 0 ? Math.sin(this.time * 2.6) * hoverAmp : 0;
     let driftX = 0;
     let rot = this.recoilAngle + (behavior === 'hover' ? Math.sin(this.time * 1.9) * 0.035 : 0);
 
@@ -1222,7 +1241,8 @@ export class BattleRenderer {
     const topY = -drawH;
     const mainX = anchorX + driftX;
     const flipX = monster.flipX ? -1 : 1;
-    const accessories = Array.isArray(monster.accessories) ? monster.accessories : [];
+    const minBottomY = topSafeMargin + drawH;
+    const safeBottomY = this.slamTime > 0 ? (anchorBottomY + dropOffsetY) : Math.max(anchorBottomY + dropOffsetY, minBottomY);
 
     // 1. 三人护卫 / 双生并列：先绘制存活的侧翼护卫（形成多怪压迫构图）
     if (aliveEscorts.length > 0) {
@@ -1272,19 +1292,19 @@ export class BattleRenderer {
 
     // 3. 特殊怪专属光环 / 异色变种晕光
     if (profile.aura === 'portal') {
-      this.drawPortalVortex(ctx, mainX, anchorBottomY - drawH * 0.45, drawW * 0.46);
+      this.drawPortalVortex(ctx, mainX, safeBottomY - drawH * 0.45, drawW * 0.46);
     } else if (profile.aura === 'gold') {
-      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.48, drawW * 0.56, 'rgba(255, 208, 0, 0.52)', '#FFD000');
+      this.drawSpecialGlow(ctx, mainX, safeBottomY - drawH * 0.48, drawW * 0.56, 'rgba(255, 208, 0, 0.52)', '#FFD000');
     } else if (profile.aura === 'mana') {
-      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.5, drawW * 0.62, 'rgba(0, 229, 255, 0.54)', '#00E5FF');
+      this.drawSpecialGlow(ctx, mainX, safeBottomY - drawH * 0.5, drawW * 0.62, 'rgba(0, 229, 255, 0.54)', '#00E5FF');
     } else if (isEnraged || vMeta.haloColor) {
       const auraCol = isEnraged ? 'rgba(230, 0, 35, 0.48)' : vMeta.haloColor;
-      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.5, drawW * (isEnraged ? 0.66 : 0.50), auraCol, isEnraged ? '#FFD000' : vMeta.particleColor);
+      this.drawSpecialGlow(ctx, mainX, safeBottomY - drawH * 0.5, drawW * (isEnraged ? 0.66 : 0.50), auraCol, isEnraged ? '#FFD000' : vMeta.particleColor);
     }
 
     // 4. 程序化背后剪影配件层（法轮 / 雷神太鼓 / 断链 / 悬浮剑阵 / 鬼火&符环后半圈）
     if (accessories.length > 0) {
-      this.drawMonsterAccessoriesBack(ctx, mainX + jx, anchorBottomY + dropOffsetY + jy - drawH * 0.52, drawW, drawH, accessories, vMeta, isEnraged);
+      this.drawMonsterAccessoriesBack(ctx, mainX + jx, safeBottomY + jy - drawH * 0.52, drawW, drawH, accessories, vMeta, isEnraged);
     }
 
     // 5. 疾影词条移动残影
@@ -1292,14 +1312,14 @@ export class BattleRenderer {
       const lagX = Math.sin(this.time * 2.6 - 0.35) * 18;
       ctx.save();
       ctx.globalAlpha = 0.24;
-      ctx.translate(anchorX + lagX, anchorBottomY + dropOffsetY);
+      ctx.translate(anchorX + lagX, safeBottomY);
       ctx.rotate(rot * 0.8);
       ctx.scale(flipX, 1);
       ctx.drawImage(baseImg, leftX, topY, drawW, drawH);
       ctx.restore();
     }
 
-    ctx.translate(mainX + jx, anchorBottomY + dropOffsetY + jy);
+    ctx.translate(mainX + jx, safeBottomY + jy);
     ctx.rotate(rot);
 
     // 6. 主体绘制（应用 horizontal flipX 镜像与受击白闪/狂暴赤红脉冲）
@@ -1333,7 +1353,7 @@ export class BattleRenderer {
         const ox = (Math.random() - 0.5) * drawW * 0.72;
         const oy = -(0.28 + Math.random() * 0.58) * drawH;
         const col = isEnraged ? (Math.random() < 0.5 ? '#E60023' : '#FFD000') : vMeta.particleColor;
-        this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, col, 1, variantId === 'venom' || variantId === 'shadow');
+        this.vfx.emitBossEmbers(mainX + jx + ox, safeBottomY + jy + oy, col, 1, variantId === 'venom' || variantId === 'shadow');
       }
     }
 

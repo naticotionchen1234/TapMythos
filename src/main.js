@@ -98,16 +98,59 @@ async function bootstrap() {
 
   const renderer = new BattleRenderer(canvas, overlayCanvas, store, data.themes, vfx);
 
+  const stageShell = document.getElementById('stage-shell');
+  function syncViewportStage() {
+    const vv = window.visualViewport;
+    const vw = Math.round(vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 375));
+    const vh = Math.round(vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 740));
+    const root = document.documentElement;
+    root.style.setProperty('--app-vw', `${vw}px`);
+    root.style.setProperty('--app-vh', `${vh}px`);
+    let padTop = 0;
+    let padBot = 0;
+    let padLeft = 0;
+    let padRight = 0;
+    if (stageShell) {
+      const cs = window.getComputedStyle(stageShell);
+      padTop = parseFloat(cs.paddingTop) || 0;
+      padBot = parseFloat(cs.paddingBottom) || 0;
+      padLeft = parseFloat(cs.paddingLeft) || 0;
+      padRight = parseFloat(cs.paddingRight) || 0;
+    }
+    const isDesktop = vw > vh && vw >= 640;
+    const padX = isDesktop ? 24 : 0;
+    const padY = isDesktop ? 16 : 0;
+    const availW = Math.max(240, vw - padLeft - padRight - padX);
+    const availH = Math.max(320, vh - padTop - padBot - padY);
+    const logicalW = 375;
+    const logicalH = isDesktop
+      ? 780
+      : Math.max(680, Math.min(834, Math.round((availH / availW) * logicalW)));
+    const scale = Math.min(availW / logicalW, availH / logicalH);
+    root.style.setProperty('--stage-w', `${logicalW}px`);
+    root.style.setProperty('--stage-h', `${logicalH}px`);
+    root.style.setProperty('--stage-scale', scale.toFixed(4));
+    if (stageShell) stageShell.classList.toggle('is-desktop-frame', isDesktop);
+    renderer.resize();
+  }
+  syncViewportStage();
+
   function getGoldTargetPoint() {
     const frameRect = appFrame.getBoundingClientRect();
+    const frameW = appFrame.clientWidth || 375;
+    const frameH = appFrame.clientHeight || 740;
+    const scaleX = frameRect.width > 0 ? frameRect.width / frameW : 1;
+    const scaleY = frameRect.height > 0 ? frameRect.height / frameH : 1;
     if (!goldIconEl) {
-      return { x: frameRect.width - 54, y: 24, frameRect };
+      return { x: frameW - 54, y: 24, frameRect, scaleX, scaleY };
     }
     const iconRect = goldIconEl.getBoundingClientRect();
     return {
-      x: iconRect.left - frameRect.left + iconRect.width * 0.5,
-      y: iconRect.top - frameRect.top + iconRect.height * 0.5,
+      x: (iconRect.left - frameRect.left + iconRect.width * 0.5) / scaleX,
+      y: (iconRect.top - frameRect.top + iconRect.height * 0.5) / scaleY,
       frameRect,
+      scaleX,
+      scaleY,
     };
   }
 
@@ -123,9 +166,9 @@ async function bootstrap() {
 
   function spawnGoldCoins(goldAmount) {
     if (BigNumber.from(goldAmount).lte(0)) return;
-    const { x: targetX, y: targetY, frameRect } = getGoldTargetPoint();
-    const titanScreen = renderer.getTitanScreenPoint(frameRect);
-    const groundY = renderer.getCliffGroundY(frameRect);
+    const { x: targetX, y: targetY, frameRect, scaleX, scaleY } = getGoldTargetPoint();
+    const titanScreen = renderer.getTitanScreenPoint(frameRect, scaleX, scaleY);
+    const groundY = renderer.getCliffGroundY(frameRect, scaleY);
     vfx.spawnCoinFountain(titanScreen.x, titanScreen.y, groundY, targetX, targetY, goldAmount, (chunk) => {
       if (!chunk.isZero()) {
         const st = store.getState();
@@ -471,9 +514,16 @@ async function bootstrap() {
   window.addEventListener('beforeunload', () => {
     store.saveToStorage();
   });
-  window.addEventListener('resize', () => {
+  const onViewportChange = () => {
+    syncViewportStage();
     hud.renderTutorial?.(store.getState());
-  });
+  };
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', onViewportChange);
+    window.visualViewport.addEventListener('scroll', onViewportChange);
+  }
 
   let lastThemeIndex = getStageTheme(store.getState().stage, data.themes).index;
 
@@ -548,8 +598,9 @@ async function bootstrap() {
       vfx.spawnEventBanner(`第 ${res.clearedStage} 关突破！`, `踏入第 ${state.stage} 关`, 'gold', 1.65);
     }
     if (res.enteredBoss) {
+      const majorMult = config?.balance?.major_boss_hp_mult ?? 18;
       vfx.spawnEventBanner(
-        res.isMajorBoss ? '巨神降临！×10 血量' : '头目降临！限时 30s',
+        res.isMajorBoss ? `巨神降临！×${majorMult} 血量` : '头目降临！限时 30s',
         res.newMonster.name,
         res.isMajorBoss ? 'purple' : 'crimson',
         1.85
@@ -730,6 +781,8 @@ async function bootstrap() {
     store.notify(reason);
   }
 
+  let lastNoManaPromptAt = 0;
+
   function castSkill(skillId) {
     const state = store.getState();
     const skill = skillById.get(skillId);
@@ -737,22 +790,37 @@ async function bootstrap() {
     const skState = state.skills[skillId];
     const unlocked = state.swordmasterLevel >= skill.unlock_level || (skState?.level ?? 0) > 0;
     if (!unlocked) {
-      hud.showToast(`「${skill.name}」需浪人剑圣 Lv.${skill.unlock_level} 解锁`);
+      hud.showToast(`「${skill.name}」需浪人剑圣 Lv.${skill.unlock_level} 解锁`, 1800, {
+        throttleKey: `skill_reject_${skillId}`,
+        throttleMs: 1200,
+      });
       return;
     }
     if (skState.activeRemaining > 0) {
-      hud.showToast(`「${skill.name}」持续生效中`);
+      hud.showToast(`「${skill.name}」持续生效中`, 1800, {
+        throttleKey: `skill_reject_${skillId}`,
+        throttleMs: 1200,
+      });
       return;
     }
     if (skState.cooldownRemaining > 0) {
-      hud.showToast(`「${skill.name}」调息中 (${skState.cooldownRemaining.toFixed(1)}s)`);
+      hud.showToast(`「${skill.name}」调息中 (${skState.cooldownRemaining.toFixed(1)}s)`, 1800, {
+        throttleKey: `skill_reject_${skillId}`,
+        throttleMs: 1200,
+      });
       return;
     }
     const mults = computeMultipliers(state, data, config);
     const manaCost = getSkillManaCost(skill, mults);
     if (state.mana < manaCost) {
+      const nowMs = performance.now();
+      if (nowMs - lastNoManaPromptAt < 2000) return;
+      lastNoManaPromptAt = nowMs;
       hud.pulseManaDrain?.(0, true);
-      hud.showToast(`灵力不足（需 ${manaCost} MP，当前 ${Math.floor(state.mana)}）`);
+      hud.showToast(`灵力不足（需 ${manaCost} MP，当前 ${Math.floor(state.mana)}）`, 1800, {
+        throttleKey: 'mana_shortage',
+        throttleMs: 2000,
+      });
       return;
     }
 
@@ -858,8 +926,8 @@ async function bootstrap() {
     const nowMs = performance.now();
 
     const rect = canvas.getBoundingClientRect();
-    const cssX = event.clientX - rect.left;
-    const cssY = event.clientY - rect.top;
+    const cssX = rect.width > 0 ? ((event.clientX - rect.left) * renderer.cssWidth) / rect.width : 0;
+    const cssY = rect.height > 0 ? ((event.clientY - rect.top) * renderer.cssHeight) / rect.height : 0;
 
     // 优先判定点击祥瑞精灵
     if (renderer.hitTestFairy(cssX, cssY)) {
@@ -910,8 +978,8 @@ async function bootstrap() {
       }
     }
 
-    const normX = rect.width > 0 ? Math.max(0.1, Math.min(0.9, cssX / rect.width)) : 0.5;
-    const normY = rect.height > 0 ? Math.max(0.1, Math.min(0.85, cssY / rect.height)) : 0.43;
+    const normX = renderer.cssWidth > 0 ? Math.max(0.1, Math.min(0.9, cssX / renderer.cssWidth)) : 0.5;
+    const normY = renderer.cssHeight > 0 ? Math.max(0.1, Math.min(0.85, cssY / renderer.cssHeight)) : 0.43;
     executeStrike(normX, normY, { countForPet: true, manualOrClone: true });
   }
 

@@ -28,20 +28,20 @@
   "balance": {
     "monsters_per_stage": 5,
     "boss_timer_seconds": 30,
-    "hp_base": 16,
-    "hp_growth": 1.56,
+    "hp_base": 20,
+    "hp_growth": 1.46,
     "hp_post25_stage": 25,
     "hp_post25_extra_mult": 1.25,
-    "normal_boss_hp_mult": 6,
-    "major_boss_hp_mult": 10,
+    "normal_boss_hp_mult": 13,
+    "major_boss_hp_mult": 18,
     "gold_base": 2,
-    "gold_growth": 1.36,
+    "gold_growth": 1.31,
     "boss_gold_mult": 6,
     "swordmaster_cost_base": 10,
     "swordmaster_cost_growth": 1.25,
-    "hero_cost_growth": 1.28,
-    "companion_dps_cap_ratio": 0.4,
-    "prestige_unlock_stage": 50,
+    "hero_cost_growth": 1.27,
+    "companion_dps_cap_ratio": 0.45,
+    "prestige_unlock_stage": 40,
     "base_mana_max": 100,
     "base_mana_regen_per_sec": 1.6,
     "fever": {
@@ -67,7 +67,7 @@
     "pet_fluffer": {
       "unlock_stage": 3,
       "taps_per_trigger": 20,
-      "damage_mult": 12
+      "damage_mult": 7
     },
     "offline_max_hours": 8
   },
@@ -79,7 +79,7 @@
       "mana_cost": 25,
       "duration": 0,
       "cooldown": 1.5,
-      "effect": "instant_tap_x40_splash"
+      "effect": "instant_tap_x12_splash"
     },
     {
       "id": "fire_sword",
@@ -88,7 +88,7 @@
       "mana_cost": 35,
       "duration": 18,
       "cooldown": 0,
-      "effect": "tap_damage_x5"
+      "effect": "tap_damage_x2_4"
     },
     {
       "id": "war_cry",

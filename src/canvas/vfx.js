@@ -20,7 +20,8 @@ export class VFXManager {
     this.coins = [];
     this.overlaySparkles = [];
     this.ambientPetals = [];
-    this.eventBanners = [];
+    this.activeBanner = null;
+    this.bannerQueue = [];
     this.heavenlySwords = [];
     this.warCryWaves = [];
     this.beams = [];
@@ -41,24 +42,39 @@ export class VFXManager {
     this.petalAcc = 0;
   }
 
+  get eventBanners() {
+    return this.activeBanner ? [this.activeBanner] : [];
+  }
+
   clearBossBanners() {
-    this.eventBanners = this.eventBanners.filter(
-      (b) => !b.title?.includes('头目') && !b.title?.includes('巨神')
-    );
+    const isBossBanner = (b) => b && (b.title?.includes('头目') || b.title?.includes('巨神'));
+    this.bannerQueue = this.bannerQueue.filter((b) => !isBossBanner(b));
+    if (isBossBanner(this.activeBanner)) {
+      this.activeBanner = this.bannerQueue.shift() ?? null;
+    }
   }
 
   spawnEventBanner(title, subtitle = '', tone = 'gold', life = 1.65) {
-    // 最多同时保留 2 条，避免遮挡战斗画面
-    if (this.eventBanners.length >= 2) {
-      this.eventBanners.shift();
+    const lastQueued = this.bannerQueue.length > 0 ? this.bannerQueue[this.bannerQueue.length - 1] : null;
+    if (
+      (this.activeBanner && this.activeBanner.title === title && this.activeBanner.subtitle === subtitle) ||
+      (lastQueued && lastQueued.title === title && lastQueued.subtitle === subtitle)
+    ) {
+      return;
     }
-    this.eventBanners.push({
+    this.bannerQueue.push({
       title,
       subtitle,
       tone,
       age: 0,
       life,
     });
+    if (this.bannerQueue.length > 5) {
+      this.bannerQueue.shift();
+    }
+    if (!this.activeBanner) {
+      this.activeBanner = this.bannerQueue.shift() ?? null;
+    }
   }
 
   spawnImpactFrame(cssX, cssY, isHeavy = false) {
@@ -993,11 +1009,14 @@ export class VFXManager {
       sp.y += sp.vy * dt;
     }
 
-    for (let i = this.eventBanners.length - 1; i >= 0; i--) {
-      this.eventBanners[i].age += dt;
-      if (this.eventBanners[i].age >= this.eventBanners[i].life) {
-        this.eventBanners.splice(i, 1);
+    if (this.activeBanner) {
+      const speed = this.bannerQueue.length >= 2 ? 1.45 : 1.0;
+      this.activeBanner.age += dt * speed;
+      if (this.activeBanner.age >= this.activeBanner.life) {
+        this.activeBanner = this.bannerQueue.shift() ?? null;
       }
+    } else if (this.bannerQueue.length > 0) {
+      this.activeBanner = this.bannerQueue.shift() ?? null;
     }
 
     for (let i = this.heavenlySwords.length - 1; i >= 0; i--) {
@@ -1043,7 +1062,8 @@ export class VFXManager {
   }
 
   renderEventBanners(ctx, cssWidth, cssHeight, dpr) {
-    if (this.eventBanners.length === 0) return;
+    const b = this.activeBanner;
+    if (!b) return;
 
     const toneMap = {
       gold: { bg: '#0D0D10', border: '#FFD000', shadow: '#E60023', title: '#FFD000', sub: '#FFFFFF' },
@@ -1052,52 +1072,47 @@ export class VFXManager {
       cyan: { bg: '#0D0D10', border: '#00E5FF', shadow: '#E60023', title: '#00E5FF', sub: '#FFFFFF' },
     };
 
+    const p = Math.min(1, b.age / Math.max(0.01, b.life));
+    const inAlpha = p < 0.14 ? p / 0.14 : 1;
+    const outAlpha = p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1;
+    const alpha = inAlpha * outAlpha;
+    const rise = p * 10;
+    const style = toneMap[b.tone] ?? toneMap.gold;
+
+    const cx = cssWidth * 0.5;
+    const cy = Math.max(54, cssHeight * 0.19) - rise;
+    const estLen = Math.max(b.title.length * 14, b.subtitle ? b.subtitle.length * 10 : 0);
+    const boxW = Math.min(cssWidth - 28, Math.max(176, estLen + 36));
+    const boxH = b.subtitle ? 38 : 28;
+    const maxTextW = Math.max(80, boxW - 18);
+
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+    ctx.transform(1, 0, -0.18, 1, 0, 0);
 
-    for (let i = 0; i < this.eventBanners.length; i++) {
-      const b = this.eventBanners[i];
-      const p = b.age / b.life;
-      const inAlpha = p < 0.14 ? p / 0.14 : 1;
-      const outAlpha = p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1;
-      const alpha = inAlpha * outAlpha;
-      const rise = p * 14;
-      const style = toneMap[b.tone] ?? toneMap.gold;
+    // 硬偏移波普投影
+    ctx.fillStyle = style.shadow;
+    ctx.fillRect(-boxW * 0.5 + 4, -boxH * 0.5 + 4, boxW, boxH);
 
-      const cx = cssWidth * 0.5;
-      const cy = cssHeight * 0.16 + i * 42 - rise;
-      const boxW = Math.min(cssWidth - 32, Math.max(166, b.title.length * 14 + 40));
-      const boxH = b.subtitle ? 38 : 28;
+    ctx.fillStyle = style.bg;
+    ctx.strokeStyle = style.border;
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
+    ctx.strokeRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
 
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(cx, cy);
-      ctx.transform(1, 0, -0.18, 1, 0, 0);
+    ctx.font = 'italic 900 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = style.title;
+    ctx.fillText(b.title, 0, b.subtitle ? -6 : 0, maxTextW);
 
-      // 硬偏移波普投影
-      ctx.fillStyle = style.shadow;
-      ctx.fillRect(-boxW * 0.5 + 4, -boxH * 0.5 + 4, boxW, boxH);
-
-      ctx.fillStyle = style.bg;
-      ctx.strokeStyle = style.border;
-      ctx.lineWidth = 2.4;
-      ctx.fillRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
-      ctx.strokeRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH);
-
-      ctx.font = 'italic 900 13px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = style.title;
-      ctx.fillText(b.title, 0, b.subtitle ? -6 : 0);
-
-      if (b.subtitle) {
-        ctx.font = 'italic 800 10px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = style.sub;
-        ctx.fillText(b.subtitle, 0, 10);
-      }
-      ctx.restore();
+    if (b.subtitle) {
+      ctx.font = 'italic 800 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = style.sub;
+      ctx.fillText(b.subtitle, 0, 10, maxTextW);
     }
-
     ctx.restore();
   }
 
@@ -2293,7 +2308,8 @@ export class VFXManager {
     this.damageTexts.length = 0;
     this.coins.length = 0;
     this.overlaySparkles.length = 0;
-    this.eventBanners.length = 0;
+    this.activeBanner = null;
+    this.bannerQueue.length = 0;
     this.heavenlySwords.length = 0;
     this.warCryWaves.length = 0;
     this.beams.length = 0;

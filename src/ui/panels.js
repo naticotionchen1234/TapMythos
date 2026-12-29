@@ -116,7 +116,7 @@ export class PanelsController {
       if (lv <= 0) return false;
       return state.gold.gte(getSkillUpgradeCost(s, lv, state.stage));
     });
-    const growth = cfg?.balance?.hero_cost_growth ?? 1.28;
+    const growth = cfg?.balance?.hero_cost_growth ?? 1.27;
     const anyHeroAffordable = this.heroes.some((h) => {
       const lv = state.heroes[h.id] ?? 0;
       if (getHeroUpgradeCost(h.base_cost, lv, 'x1', state.gold, growth).canAfford) return true;
@@ -293,17 +293,19 @@ export class PanelsController {
   renderCompanionsTab(state, fmt) {
     const buyMode = state.ui.buyMode;
     const cfg = this.store.config;
-    const growth = cfg?.balance?.hero_cost_growth ?? 1.28;
+    const growth = cfg?.balance?.hero_cost_growth ?? 1.27;
     const mults = computeMultipliers(state, this.data, cfg);
     const hiredCount = this.heroes.filter((h) => (state.heroes?.[h.id] ?? 0) > 0).length;
     const breakdown = getCompanionDpsBreakdown(state, this.heroes, mults);
     const totalDps = breakdown.totalDps.mul(mults.skillHeroSpeedMult);
-    const tapDpsEst = computeTapDamage(state, this.data, cfg, { mults, forceCrit: false }).damage.mul(3.5);
+    const baseCrit = mults.baseCritChance ?? Math.max(0.1, mults.critChance - (state?.fever?.active ? 0.3 : 0));
+    const expectedCritFactor = 1 + Math.min(0.95, Math.max(0, baseCrit)) * Math.max(0, mults.critDmgMult - 1);
+    const tapDpsEst = computeTapDamage(state, this.data, cfg, { mults, forceCrit: false }).damage.mul(3.5 * expectedCritFactor);
     const combined = totalDps.add(tapDpsEst);
     const sharePct = combined.gt(0)
       ? Math.round(Math.min(100, Math.max(0, totalDps.div(combined).toNumber() * 100)))
       : 0;
-    const capHint = breakdown.isCapped ? ' · 已达40%上限' : '';
+    const capHint = breakdown.isCapped ? ' · 已达上限' : '';
 
     const banner = document.createElement('div');
     banner.className = 'panel-summary-banner';
@@ -322,10 +324,10 @@ export class PanelsController {
       const star = state.heroStars?.[hero.id] ?? 0;
       const dpsNow = lv > 0
         ? getHeroSingleEffectiveDps(hero, state, mults, this.heroes)
-        : BigNumber.from(hero.base_dps).mul(0.5).mul(mults.heroBaseDpsMult ?? mults.heroDpsMult);
+        : BigNumber.from(hero.base_dps).mul(0.85).mul(mults.heroBaseDpsMult ?? mults.heroDpsMult);
       const linkPct = lv > 0
         ? Math.round(getHeroTapLinkRatio(hero, lv, star) * 100)
-        : Math.round((0.04 + Math.min(9, Math.max(0, (hero.id ?? 1) - 1)) * 0.0055) * 100);
+        : Math.round(getHeroTapLinkRatio(hero, 1, 0) * 100);
       const upgrade = getHeroUpgradeCost(hero.base_cost, lv, buyMode, state.gold, growth);
       const roleLabel = ROLE_LABELS[hero.role] ?? hero.role;
       const milestones = getHeroMilestoneItems(hero.milestones);

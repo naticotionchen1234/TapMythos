@@ -704,7 +704,7 @@ export function resolveFairyReward(state, mults = null, data = {}, config = null
  */
 export function performPrestige(state, data = {}, config = null, rng = Math.random) {
   const balance = config?.balance ?? {};
-  const unlockStage = balance.prestige_unlock_stage ?? 50;
+  const unlockStage = balance.prestige_unlock_stage ?? 40;
   const bossMaxTimer = balance.boss_timer_seconds ?? 30;
   const mults = computeMultipliers(state, data, config);
 

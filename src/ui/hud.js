@@ -26,6 +26,8 @@ export class HUDController {
     this.manaDrainTimer = null;
     this.fairyPopupTimer = null;
     this.tutorialTargetEl = null;
+    this.toastThrottleMap = new Map();
+    this.lastManaShortagePopAt = 0;
 
     this.el = {
       appFrame: document.getElementById('app-frame'),
@@ -449,14 +451,23 @@ export class HUDController {
     this.el.prestigeModal?.classList.add('hidden');
   }
 
-  showToast(message, durationMs = 1800) {
-    if (!this.el.toast) return;
+  showToast(message, durationMs = 1800, options = null) {
+    if (!this.el.toast) return false;
+    const throttleMs = options?.throttleMs ?? 0;
+    if (throttleMs > 0) {
+      const key = options.throttleKey || message;
+      const now = performance.now();
+      const lastAt = this.toastThrottleMap.get(key) ?? 0;
+      if (now - lastAt < throttleMs) return false;
+      this.toastThrottleMap.set(key, now);
+    }
     this.el.toast.textContent = message;
     this.el.toast.classList.remove('hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.el.toast.classList.add('hidden');
     }, durationMs);
+    return true;
   }
 
   showFairyPopup(title, desc, durationMs = 2600) {
@@ -489,6 +500,11 @@ export class HUDController {
   }
 
   pulseManaDrain(cost = 0, isShortage = false) {
+    if (isShortage) {
+      const now = performance.now();
+      if (now - this.lastManaShortagePopAt < 2000) return false;
+      this.lastManaShortagePopAt = now;
+    }
     if (this.el.manaTrack) {
       this.el.manaTrack.classList.add('is-mana-drain');
       if (this.manaDrainTimer) clearTimeout(this.manaDrainTimer);
@@ -503,6 +519,7 @@ export class HUDController {
       this.el.manaBarWrap.appendChild(pop);
       setTimeout(() => pop.remove(), 660);
     }
+    return true;
   }
 
   /**
@@ -758,11 +775,18 @@ export class HUDController {
     const battleRect = battleEl.getBoundingClientRect();
     if (frameRect.width <= 0 || frameRect.height <= 0 || battleRect.width <= 0) return;
 
+    const frameW = frameEl.clientWidth || 375;
+    const frameH = frameEl.clientHeight || 740;
+    const scaleX = frameRect.width / frameW;
+    const scaleY = frameRect.height / frameH;
+    const toLocalX = (vx) => (vx - frameRect.left) / scaleX;
+    const toLocalY = (vy) => (vy - frameRect.top) / scaleY;
+
     banner.classList.remove('hidden');
     finger.classList.remove('hidden');
 
-    const clampLeft = (x) => Math.max(24, Math.min(frameRect.width - 24, x));
-    const clampTop = (y) => Math.max(24, Math.min(frameRect.height - 24, y));
+    const clampLeft = (x) => Math.max(24, Math.min(frameW - 24, x));
+    const clampTop = (y) => Math.max(24, Math.min(frameH - 24, y));
 
     if (step === 0) {
       if (this.el.tutorialStepPill) this.el.tutorialStepPill.textContent = '1/3';
@@ -772,8 +796,8 @@ export class HUDController {
           ? '点击屏幕攻击妖魔！'
           : `继续狂点攒金币升级 (${formatBigNumber(state.gold, fmt)}/${formatBigNumber(nextSmCost, fmt)}金)`;
       }
-      finger.style.left = `${clampLeft(battleRect.left - frameRect.left + battleRect.width * 0.56)}px`;
-      finger.style.top = `${clampTop(battleRect.top - frameRect.top + battleRect.height * 0.52)}px`;
+      finger.style.left = `${clampLeft(toLocalX(battleRect.left + battleRect.width * 0.56))}px`;
+      finger.style.top = `${clampTop(toLocalY(battleRect.top + battleRect.height * 0.52))}px`;
       return;
     }
 
@@ -793,13 +817,13 @@ export class HUDController {
         this.tutorialTargetEl = targetEl;
         const tRect = targetEl.getBoundingClientRect();
         if (tRect.width > 0 && tRect.height > 0) {
-          finger.style.left = `${clampLeft(tRect.left - frameRect.left + tRect.width * 0.52)}px`;
-          finger.style.top = `${clampTop(tRect.top - frameRect.top + tRect.height * 0.72)}px`;
+          finger.style.left = `${clampLeft(toLocalX(tRect.left + tRect.width * 0.52))}px`;
+          finger.style.top = `${clampTop(toLocalY(tRect.top + tRect.height * 0.72))}px`;
           return;
         }
       }
-      finger.style.left = `${clampLeft(frameRect.width * 0.80)}px`;
-      finger.style.top = `${clampTop(frameRect.height * 0.76)}px`;
+      finger.style.left = `${clampLeft(frameW * 0.80)}px`;
+      finger.style.top = `${clampTop(frameH * 0.76)}px`;
       return;
     }
 
@@ -814,7 +838,7 @@ export class HUDController {
       this.el.feverWrap.classList.add('is-tutorial-target');
       this.tutorialTargetEl = this.el.feverWrap;
     }
-    finger.style.left = `${clampLeft(battleRect.left - frameRect.left + battleRect.width * 0.54)}px`;
-    finger.style.top = `${clampTop(battleRect.top - frameRect.top + battleRect.height * 0.62)}px`;
+    finger.style.left = `${clampLeft(toLocalX(battleRect.left + battleRect.width * 0.54))}px`;
+    finger.style.top = `${clampTop(toLocalY(battleRect.top + battleRect.height * 0.62))}px`;
   }
 }

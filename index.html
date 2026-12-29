@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./styles/mobile.css">
 </head>
 <body>
+  <div id="stage-shell" data-design-width="750">
   <main id="app-frame" aria-label="狂点巨神录游戏画面">
     <h1 class="sr-only">狂点巨神录 Tap Mythos</h1>
 
@@ -18,7 +19,7 @@
       <div class="boot-splash-card">
         <div class="boot-splash-en">TAP MYTHOS</div>
         <div class="boot-splash-cn">狂点巨神录</div>
-        <div class="boot-splash-ver">v3.4 · 节奏精调版</div>
+        <div class="boot-splash-ver">v3.5 · 真机适配与节奏精修版</div>
         <div class="boot-splash-bar"><span></span></div>
       </div>
     </div>
@@ -49,7 +50,7 @@
           <img id="icon-oni" class="pixel-icon hp-oni-icon" alt="头目标记" src="">
           <div class="hp-bar-track">
             <div class="hp-bar-fill" id="hud-hp-fill"></div>
-            <span class="hp-bar-text" id="hud-hp-text">16 / 16</span>
+            <span class="hp-bar-text" id="hud-hp-text">20 / 20</span>
           </div>
         </div>
       </div>
@@ -133,7 +134,7 @@
         </div>
         <button type="button" id="btn-prestige" class="btn-prestige is-locked">
           <span class="prestige-main">轮回转生 / PRESTIGE</span>
-          <span class="prestige-sub" id="prestige-sub">第50关解锁 (1/50)</span>
+          <span class="prestige-sub" id="prestige-sub">第40关解锁 (1/40)</span>
         </button>
       </footer>
     </section>
@@ -195,7 +196,7 @@
         </div>
         <div class="modal-footer-seal">
           <span class="seal-stamp">TAP MYTHOS</span>
-          <span class="build-tag">v3.4 · 节奏精调版</span>
+          <span class="build-tag">v3.5 · 真机适配与节奏精修版</span>
         </div>
       </div>
     </div>
@@ -255,7 +256,37 @@
     <!-- 轻提示 Toast -->
     <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
   </main>
+  </div>
 
+  <script>
+    (function () {
+      var vv = window.visualViewport;
+      var vw = Math.round(vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 375));
+      var vh = Math.round(vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 740));
+      var root = document.documentElement;
+      root.style.setProperty('--app-vw', vw + 'px');
+      root.style.setProperty('--app-vh', vh + 'px');
+      var shell = document.getElementById('stage-shell');
+      var padTop = 0, padBot = 0, padLeft = 0, padRight = 0;
+      if (shell && window.getComputedStyle) {
+        var cs = window.getComputedStyle(shell);
+        padTop = parseFloat(cs.paddingTop) || 0;
+        padBot = parseFloat(cs.paddingBottom) || 0;
+        padLeft = parseFloat(cs.paddingLeft) || 0;
+        padRight = parseFloat(cs.paddingRight) || 0;
+      }
+      var isDesktop = vw > vh && vw >= 640;
+      var availW = Math.max(240, vw - padLeft - padRight - (isDesktop ? 24 : 0));
+      var availH = Math.max(320, vh - padTop - padBot - (isDesktop ? 16 : 0));
+      var logicalW = 375;
+      var logicalH = isDesktop ? 780 : Math.max(680, Math.min(834, Math.round((availH / availW) * logicalW)));
+      var scale = Math.min(availW / logicalW, availH / logicalH);
+      root.style.setProperty('--stage-w', logicalW + 'px');
+      root.style.setProperty('--stage-h', logicalH + 'px');
+      root.style.setProperty('--stage-scale', scale.toFixed(4));
+      if (shell) shell.classList.toggle('is-desktop-frame', isDesktop);
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

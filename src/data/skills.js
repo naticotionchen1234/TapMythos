@@ -6,8 +6,8 @@ export const DEFAULT_SKILLS = [
     mana_cost: 25,
     duration: 0,
     cooldown: 1.5,
-    effect: 'instant_tap_x40_splash',
-    desc: '消耗灵力瞬发点击伤害 ×40 巨剑斩击，溢出可溅射多怪',
+    effect: 'instant_tap_x12_splash',
+    desc: '消耗灵力瞬发点击伤害 ×12 巨剑斩击，溢出可溅射多怪',
     iconKey: 'skill_heavenly_strike',
   },
   {
@@ -17,8 +17,8 @@ export const DEFAULT_SKILLS = [
     mana_cost: 35,
     duration: 18,
     cooldown: 0,
-    effect: 'tap_damage_x5',
-    desc: '持续 18s 点击伤害 ×5，刀光化作赤红烈焰弧斩（灵力驱动）',
+    effect: 'tap_damage_x2_4',
+    desc: '持续 18s 点击伤害 ×2.4，刀光化作赤红烈焰弧斩（灵力驱动）',
     iconKey: 'skill_fire_sword',
   },
   {
