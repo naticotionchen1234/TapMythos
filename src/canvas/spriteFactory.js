@@ -63,6 +63,11 @@ const BATTLE_ASSET_PATHS = {
   mob_c4_ice_fox: './assets/sprites/mob_c4_ice_fox.png',
   mob_c5_void_tengu: './assets/sprites/mob_c5_void_tengu.png',
   mob_c5_thunder_guard: './assets/sprites/mob_c5_thunder_guard.png',
+  mob_new_hyakume: './assets/sprites/mob_new_hyakume.png',
+  mob_new_orochi: './assets/sprites/mob_new_orochi.png',
+  mob_new_kasa: './assets/sprites/mob_new_kasa.png',
+  mob_new_gashadokuro: './assets/sprites/mob_new_gashadokuro.png',
+  mob_new_karakuri: './assets/sprites/mob_new_karakuri.png',
   chesterson: './assets/sprites/chesterson.png',
   portar: './assets/sprites/portar.png',
   manni_mana: './assets/sprites/manni_mana.png',
@@ -121,6 +126,11 @@ const FLASHABLE_MONSTERS = new Set([
   'mob_c4_ice_fox',
   'mob_c5_void_tengu',
   'mob_c5_thunder_guard',
+  'mob_new_hyakume',
+  'mob_new_orochi',
+  'mob_new_kasa',
+  'mob_new_gashadokuro',
+  'mob_new_karakuri',
   'chesterson',
   'portar',
   'manni_mana',
@@ -189,6 +199,115 @@ export function preloadAllAssets() {
 
 export function getBattleSprite(key) {
   return battleSpriteCache.get(key) ?? null;
+}
+
+export const MONSTER_VARIANT_STYLES = {
+  crimson: { label: '赤煞', primary: [224, 30, 48], highlight: [255, 212, 72], shadow: [56, 10, 18] },
+  frost: { label: '霜蚀', primary: [48, 198, 255], highlight: [228, 250, 255], shadow: [12, 34, 62] },
+  thunder: { label: '雷殛', primary: [148, 72, 255], highlight: [255, 216, 48], shadow: [30, 12, 56] },
+  shadow: { label: '影蚀', primary: [32, 28, 42], highlight: [245, 20, 54], shadow: [10, 10, 14] },
+  gilded: { label: '鎏金', primary: [242, 184, 34], highlight: [255, 244, 176], shadow: [66, 44, 8] },
+  venom: { label: '翠瘴', primary: [38, 224, 118], highlight: [206, 255, 96], shadow: [42, 16, 56] },
+};
+
+function clampByte(n) {
+  return n < 0 ? 0 : (n > 255 ? 255 : Math.round(n));
+}
+
+function buildVariantCanvas(img, variantId) {
+  const style = MONSTER_VARIANT_STYLES[variantId];
+  if (!style) return img;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return img;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const d = imageData.data;
+  const [pr, pg, pb] = style.primary;
+  const [hr, hg, hb] = style.highlight;
+  const [sr, sg, sb] = style.shadow;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3];
+    if (a < 8) continue;
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    // 保护 Persona 5 锐利黑描边不被染色糊掉
+    if (lum < 34) continue;
+
+    const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const sat = maxC - minC;
+    const lumNorm = lum / 255;
+
+    let tr;
+    let tg;
+    let tb;
+    if (variantId === 'shadow') {
+      // P5 阴影怪质感：深曜黑身躯 + 高反差猩红高光与瞳纹
+      if (sat > 55 && lum > 95 || lum > 196) {
+        const boost = Math.min(1.25, 0.72 + lumNorm * 0.58);
+        tr = hr * boost;
+        tg = hg * boost;
+        tb = hb * boost;
+      } else {
+        const dark = lumNorm * 0.44;
+        tr = pr * (0.4 + dark) + 22 * dark;
+        tg = pg * (0.4 + dark) + 12 * dark;
+        tb = pb * (0.4 + dark) + 36 * dark;
+      }
+    } else {
+      const hiThreshold = variantId === 'crimson' ? 180 : 175;
+      if (lum > hiThreshold) {
+        const ht = Math.min(1, (lum - hiThreshold) / (255 - hiThreshold));
+        const midBoost = 0.78 + lumNorm * 0.34;
+        tr = pr * midBoost * (1 - ht) + hr * ht;
+        tg = pg * midBoost * (1 - ht) + hg * ht;
+        tb = pb * midBoost * (1 - ht) + hb * ht;
+      } else {
+        const mt = Math.max(0, Math.min(1, (lum - 34) / (hiThreshold - 34)));
+        const satLift = 0.85 + (sat / 255) * 0.25;
+        tr = (sr * (1 - mt) + pr * mt) * satLift;
+        tg = (sg * (1 - mt) + pg * mt) * satLift;
+        tb = (sb * (1 - mt) + pb * mt) * satLift;
+      }
+    }
+
+    const blend = Math.min(1, (lum - 30) / 45) * 0.88;
+    d[i] = clampByte(r * (1 - blend) + tr * blend);
+    d[i + 1] = clampByte(g * (1 - blend) + tg * blend);
+    d[i + 2] = clampByte(b * (1 - blend) + tb * blend);
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return canvas;
+}
+
+export function getMonsterVariantSprite(spriteKey, variantId = 'normal') {
+  const base = getBattleSprite(spriteKey);
+  if (!base || !variantId || variantId === 'normal' || !MONSTER_VARIANT_STYLES[variantId]) {
+    return base;
+  }
+  const cacheKey = `${spriteKey}__var_${variantId}`;
+  if (battleSpriteCache.has(cacheKey)) {
+    return battleSpriteCache.get(cacheKey);
+  }
+  try {
+    if (typeof document === 'undefined') return base;
+    const recolored = buildVariantCanvas(base, variantId);
+    battleSpriteCache.set(cacheKey, recolored);
+    return recolored;
+  } catch (err) {
+    console.warn(`Variant recolor failed for ${cacheKey}:`, err);
+    return base;
+  }
 }
 
 // ── 兜底程序化 16×16 像素图标（仅用于图鉴未包含的齿轮与天赋印记）──

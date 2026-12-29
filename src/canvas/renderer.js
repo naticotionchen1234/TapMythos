@@ -1,5 +1,5 @@
-import { getBattleSprite } from './spriteFactory.js';
-import { getStageTheme } from '../data/stages.js';
+import { getBattleSprite, getMonsterVariantSprite } from './spriteFactory.js';
+import { getStageTheme, MONSTER_VARIANTS } from '../data/stages.js';
 
 const COMPANION_SLOTS = [
   { id: 1, xRatio: 0.24, yRatio: 0.87, size: 46 },
@@ -382,6 +382,79 @@ const ENEMY_PROFILES = {
     isColossal: false,
     haloColor: 'rgba(155, 77, 255, 0.32)',
     weakpointColor: '#FFD000',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
+    flames: [],
+    aura: null,
+  },
+  mob_new_hyakume: {
+    key: 'mob_new_hyakume',
+    spriteKey: 'mob_new_hyakume',
+    heightRatio: 0.56,
+    anchorYRatio: 0.74,
+    isColossal: false,
+    hoverAmp: 10,
+    haloColor: 'rgba(155, 77, 255, 0.34)',
+    weakpointColor: '#FFD000',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
+    flames: [],
+    aura: null,
+  },
+  mob_new_orochi: {
+    key: 'mob_new_orochi',
+    spriteKey: 'mob_new_orochi',
+    heightRatio: 0.62,
+    anchorYRatio: 0.80,
+    isColossal: false,
+    haloColor: 'rgba(230, 0, 35, 0.30)',
+    weakpointColor: '#FFD000',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
+    flames: [],
+    aura: null,
+  },
+  mob_new_kasa: {
+    key: 'mob_new_kasa',
+    spriteKey: 'mob_new_kasa',
+    heightRatio: 0.58,
+    anchorYRatio: 0.79,
+    isColossal: false,
+    hoverAmp: 5,
+    haloColor: 'rgba(230, 0, 35, 0.28)',
+    weakpointColor: '#FFD000',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
+    flames: [],
+    aura: null,
+  },
+  mob_new_gashadokuro: {
+    key: 'mob_new_gashadokuro',
+    spriteKey: 'mob_new_gashadokuro',
+    heightRatio: 0.62,
+    anchorYRatio: 0.75,
+    isColossal: false,
+    hoverAmp: 9,
+    haloColor: 'rgba(0, 229, 255, 0.32)',
+    weakpointColor: '#00E5FF',
+    eyes: [],
+    weakpoint: null,
+    lightning: null,
+    flames: [],
+    aura: null,
+  },
+  mob_new_karakuri: {
+    key: 'mob_new_karakuri',
+    spriteKey: 'mob_new_karakuri',
+    heightRatio: 0.54,
+    anchorYRatio: 0.81,
+    isColossal: false,
+    haloColor: 'rgba(255, 208, 0, 0.32)',
+    weakpointColor: '#00E5FF',
     eyes: [],
     weakpoint: null,
     lightning: null,
@@ -821,7 +894,7 @@ export class BattleRenderer {
 
     // 1. 东方水墨浮世绘 5 主题原画背景 + 压暗戏剧性暗角
     this.drawBackdropCover(ctx, cw, ch, theme.index);
-    this.drawArenaLighting(ctx, cw, ch, profile, themeLight, state.fever.active, state.isBoss, state.isMajorBoss);
+    this.drawArenaLighting(ctx, cw, ch, profile, themeLight, state.fever.active, state.isBoss, state.isMajorBoss, Boolean(state.monster?.enraged));
 
     // 主题环境微粒（樱花/浪沫/余烬/霜雪/灵尘）
     if (this.vfx) {
@@ -938,7 +1011,7 @@ export class BattleRenderer {
     ctx.drawImage(bg, -pad + (tw - dw) * 0.5, -pad + (th - dh) * 0.55, dw, dh);
   }
 
-  drawArenaLighting(ctx, cw, ch, profile, themeLight, isFever, isBoss, isMajorBoss) {
+  drawArenaLighting(ctx, cw, ch, profile, themeLight, isFever, isBoss, isMajorBoss, isEnraged = false) {
     if (themeLight?.tint) {
       ctx.fillStyle = themeLight.tint;
       ctx.fillRect(-8, -8, cw + 16, ch + 16);
@@ -986,17 +1059,17 @@ export class BattleRenderer {
     // 戏剧性压暗暗角
     const vig = ctx.createRadialGradient(cw * 0.5, ch * 0.44, ch * 0.22, cw * 0.5, ch * 0.46, cw * 0.78);
     vig.addColorStop(0, 'rgba(10, 10, 14, 0)');
-    vig.addColorStop(1, isMajorBoss ? 'rgba(54, 4, 24, 0.46)' : (isBoss ? themeLight.bossVig : themeLight.vig));
+    vig.addColorStop(1, isEnraged ? 'rgba(96, 0, 18, 0.52)' : (isMajorBoss ? 'rgba(54, 4, 24, 0.46)' : (isBoss ? themeLight.bossVig : themeLight.vig)));
     ctx.fillStyle = vig;
     ctx.fillRect(-8, -8, cw + 16, ch + 16);
 
-    // P5 波普斜向速度线与红金张力晕影（Boss / 巨神 / FEVER 激活时）
-    if (isBoss || isMajorBoss || isFever) {
+    // P5 波普斜向速度线与红金张力晕影（Boss / 巨神 / 狂暴 / FEVER 激活时）
+    if (isBoss || isMajorBoss || isFever || isEnraged) {
       ctx.save();
-      const lineCount = isFever ? 16 : 11;
-      const slide = (this.time * 220) % 64;
-      ctx.strokeStyle = isFever ? 'rgba(255, 208, 0, 0.20)' : 'rgba(230, 0, 35, 0.22)';
-      ctx.lineWidth = isFever ? 2.6 : 2.0;
+      const lineCount = isEnraged ? 20 : (isFever ? 16 : 11);
+      const slide = (this.time * (isEnraged ? 340 : 220)) % 64;
+      ctx.strokeStyle = isEnraged ? 'rgba(230, 0, 35, 0.34)' : (isFever ? 'rgba(255, 208, 0, 0.20)' : 'rgba(230, 0, 35, 0.22)');
+      ctx.lineWidth = isEnraged ? 2.8 : (isFever ? 2.6 : 2.0);
       for (let i = 0; i < lineCount; i++) {
         const yBase = (i * (ch / lineCount) + slide) % (ch + 40) - 20;
         const xOff = (i % 2 === 0 ? -18 : cw * 0.62);
@@ -1051,20 +1124,40 @@ export class BattleRenderer {
   }
 
   drawCurrentEnemy(ctx, anchorX, anchorBottomY, profile, state, dt) {
-    const baseImg = getBattleSprite(profile.spriteKey) || getBattleSprite('asura_titan');
+    const monster = state.monster ?? {};
+    const variantId = monster.variant ?? 'normal';
+    const vMeta = MONSTER_VARIANTS[variantId] ?? MONSTER_VARIANTS.normal;
+    const baseImg = getMonsterVariantSprite(profile.spriteKey, variantId) || getBattleSprite(profile.spriteKey) || getBattleSprite('asura_titan');
     if (!baseImg) return;
 
     const iw = baseImg.naturalWidth || baseImg.width;
     const ih = baseImg.naturalHeight || baseImg.height;
     const hRatio = state.isMajorBoss && profile.majorHeightRatio ? profile.majorHeightRatio : profile.heightRatio;
-    const baseHeight = this.cssHeight * hRatio;
+    const rawScaleMult = monster.scaleMult ?? 1.0;
+    const baseHeight = Math.min(this.cssHeight * 0.82, this.cssHeight * hRatio * rawScaleMult);
     const baseScale = baseHeight / ih;
 
-    const breath = Math.sin(this.time * (profile.isColossal ? 2.2 : 3.0));
-    let scaleY = 1 + 0.03 * breath;
-    let scaleX = 1 - 0.015 * breath;
-    let dropOffsetY = profile.hoverAmp ? Math.sin(this.time * 2.6) * profile.hoverAmp : 0;
-    let rot = this.recoilAngle;
+    const behavior = monster.behavior ?? (profile.isColossal ? 'colossus' : 'standard');
+    const isEnraged = Boolean(monster.enraged);
+    const breathSpeed = isEnraged ? 4.4 : (behavior === 'colossus' ? 2.0 : (behavior === 'agile' ? 4.2 : 3.0));
+    const breath = Math.sin(this.time * breathSpeed);
+    let scaleY = 1 + (behavior === 'colossus' ? 0.028 : 0.036) * breath;
+    let scaleX = 1 - (behavior === 'colossus' ? 0.014 : 0.018) * breath;
+    let dropOffsetY = (profile.hoverAmp || behavior === 'hover') ? Math.sin(this.time * 2.6) * (profile.hoverAmp || 7) : 0;
+    let driftX = 0;
+    let rot = this.recoilAngle + (behavior === 'hover' ? Math.sin(this.time * 1.9) * 0.035 : 0);
+
+    if (behavior === 'agile' && monster.formation !== 'twins') {
+      driftX = Math.sin(this.time * 2.6) * 18;
+      dropOffsetY += Math.sin(this.time * 5.2) * 4;
+    }
+
+    // 双生编队：副体存活时并列左右站位，击破后平滑归中
+    const escorts = Array.isArray(monster.escorts) ? monster.escorts : [];
+    const aliveEscorts = escorts.filter((e) => e.alive);
+    if (monster.formation === 'twins' && aliveEscorts.length > 0) {
+      driftX += -46;
+    }
 
     if (this.slamTime > 0) {
       const p = 1 - this.slamTime / 0.28;
@@ -1096,131 +1189,132 @@ export class BattleRenderer {
     let jx = 0;
     let jy = 0;
     if (this.jitterTime > 0) {
-      jx = (Math.random() * 2 - 1) * (profile.isColossal ? 4 : 3);
-      jy = (Math.random() * 2 - 1) * (profile.isColossal ? 3 : 2.2);
+      jx = (Math.random() * 2 - 1) * (profile.isColossal || isEnraged ? 4.5 : 3);
+      jy = (Math.random() * 2 - 1) * (profile.isColossal || isEnraged ? 3.2 : 2.2);
     }
 
     const drawW = iw * baseScale * scaleX;
     const drawH = ih * baseScale * scaleY;
     const leftX = -drawW * 0.5;
     const topY = -drawH;
+    const mainX = anchorX + driftX;
+    const flipX = monster.flipX ? -1 : 1;
+    const accessories = Array.isArray(monster.accessories) ? monster.accessories : [];
 
-    // 脚下高对比接触阴影
+    // 1. 三人护卫 / 双生并列：先绘制存活的侧翼护卫（形成多怪压迫构图）
+    if (aliveEscorts.length > 0) {
+      for (let i = 0; i < escorts.length; i++) {
+        const es = escorts[i];
+        if (!es.alive) continue;
+        const eImg = getMonsterVariantSprite(es.spriteKey, es.variant) || getBattleSprite(es.spriteKey);
+        if (!eImg) continue;
+        const eiw = eImg.naturalWidth || eImg.width;
+        const eih = eImg.naturalHeight || eImg.height;
+        const eRatio = monster.formation === 'twins' ? (hRatio * 0.80) : 0.36;
+        const eScale = (this.cssHeight * eRatio) / eih;
+        const eBreath = Math.sin(this.time * 3.4 + i * 2.1 + 1.0);
+        const ew = eiw * eScale * (1 - 0.02 * eBreath);
+        const eh = eih * eScale * (1 + 0.03 * eBreath);
+        const ex = anchorX + (es.offsetX ?? (es.side * 82));
+        const ey = anchorBottomY + (monster.formation === 'twins' ? 0 : 12) + Math.sin(this.time * 2.8 + i * 1.9) * 3;
+        const eFlip = es.side > 0 ? -1 : 1;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 10, 14, 0.50)';
+        ctx.beginPath();
+        ctx.ellipse(ex, ey - 6, ew * 0.36, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(ex + jx * 0.65, ey + jy * 0.65);
+        ctx.scale(eFlip, 1);
+        if (this.flashTime > 0) {
+          const ef = getBattleSprite(`${es.spriteKey}_flash`) || eImg;
+          ctx.drawImage(ef, -ew * 0.5, -eh, ew, eh);
+        } else {
+          ctx.drawImage(eImg, -ew * 0.5, -eh, ew, eh);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 2. 主体脚下高对比接触阴影
     ctx.save();
-    const shGrad = ctx.createRadialGradient(anchorX, anchorBottomY - 10, 10, anchorX, anchorBottomY - 10, drawW * 0.40);
-    shGrad.addColorStop(0, 'rgba(10, 10, 14, 0.56)');
+    const shGrad = ctx.createRadialGradient(mainX, anchorBottomY - 10, 10, mainX, anchorBottomY - 10, drawW * 0.42);
+    shGrad.addColorStop(0, isEnraged ? 'rgba(120, 0, 22, 0.62)' : 'rgba(10, 10, 14, 0.56)');
     shGrad.addColorStop(1, 'rgba(10, 10, 14, 0)');
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(anchorX, anchorBottomY - 10, drawW * 0.40, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(mainX, anchorBottomY - 10, drawW * 0.42, 16, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 特殊怪专属背后光环
+    // 3. 特殊怪专属光环 / 异色变种晕光
     if (profile.aura === 'portal') {
-      this.drawPortalVortex(ctx, anchorX, anchorBottomY - drawH * 0.45, drawW * 0.46);
+      this.drawPortalVortex(ctx, mainX, anchorBottomY - drawH * 0.45, drawW * 0.46);
     } else if (profile.aura === 'gold') {
-      this.drawSpecialGlow(ctx, anchorX, anchorBottomY - drawH * 0.48, drawW * 0.56, 'rgba(255, 208, 0, 0.52)', '#FFD000');
+      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.48, drawW * 0.56, 'rgba(255, 208, 0, 0.52)', '#FFD000');
     } else if (profile.aura === 'mana') {
-      this.drawSpecialGlow(ctx, anchorX, anchorBottomY - drawH * 0.5, drawW * 0.62, 'rgba(0, 229, 255, 0.54)', '#00E5FF');
+      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.5, drawW * 0.62, 'rgba(0, 229, 255, 0.54)', '#00E5FF');
+    } else if (isEnraged || vMeta.haloColor) {
+      const auraCol = isEnraged ? 'rgba(230, 0, 35, 0.48)' : vMeta.haloColor;
+      this.drawSpecialGlow(ctx, mainX, anchorBottomY - drawH * 0.5, drawW * (isEnraged ? 0.66 : 0.50), auraCol, isEnraged ? '#FFD000' : vMeta.particleColor);
     }
 
-    ctx.translate(anchorX + jx, anchorBottomY + dropOffsetY + jy);
+    // 4. 程序化背后剪影配件层（法轮 / 雷神太鼓 / 断链 / 悬浮剑阵 / 鬼火&符环后半圈）
+    if (accessories.length > 0) {
+      this.drawMonsterAccessoriesBack(ctx, mainX + jx, anchorBottomY + dropOffsetY + jy - drawH * 0.52, drawW, drawH, accessories, vMeta, isEnraged);
+    }
+
+    // 5. 疾影词条移动残影
+    if (behavior === 'agile' && this.flashTime <= 0) {
+      const lagX = Math.sin(this.time * 2.6 - 0.35) * 18;
+      ctx.save();
+      ctx.globalAlpha = 0.24;
+      ctx.translate(anchorX + lagX, anchorBottomY + dropOffsetY);
+      ctx.rotate(rot * 0.8);
+      ctx.scale(flipX, 1);
+      ctx.drawImage(baseImg, leftX, topY, drawW, drawH);
+      ctx.restore();
+    }
+
+    ctx.translate(mainX + jx, anchorBottomY + dropOffsetY + jy);
     ctx.rotate(rot);
 
-    // 主体绘制（按画卷主题自动微调怪物色板）
+    // 6. 主体绘制（应用 horizontal flipX 镜像与受击白闪/狂暴赤红脉冲）
+    ctx.save();
+    ctx.scale(flipX, 1);
     if (this.flashTime > 0) {
       const flashImg = getBattleSprite(`${profile.spriteKey}_flash`) || baseImg;
       ctx.drawImage(flashImg, leftX, topY, drawW, drawH);
     } else {
-      const theme = getStageTheme(state.stage, this.themes);
-      const mFilter = THEME_LIGHTING[theme.index]?.monsterFilter ?? 'none';
-      const hasFilter = 'filter' in ctx && mFilter !== 'none';
-      if (hasFilter) ctx.filter = mFilter;
       ctx.drawImage(baseImg, leftX, topY, drawW, drawH);
-      if (hasFilter) ctx.filter = 'none';
-      if (this.rimFlashTime > 0) {
+      if (this.rimFlashTime > 0 || isEnraged) {
         const rimImg = getBattleSprite(`${profile.spriteKey}_rim`);
         if (rimImg) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = (this.rimFlashTime / 0.095) * 0.45;
+          const enragePulse = isEnraged ? (0.16 + 0.14 * Math.sin(this.time * 12)) : 0;
+          ctx.globalAlpha = Math.max(enragePulse, (this.rimFlashTime / 0.095) * 0.45);
           ctx.drawImage(rimImg, leftX, topY, drawW, drawH);
           ctx.restore();
         }
       }
     }
+    ctx.restore();
 
-    // 旋转弱点金环
-    if (profile.weakpoint) {
-      const wx = leftX + drawW * profile.weakpoint.nx;
-      const wy = topY + drawH * profile.weakpoint.ny;
-      this.drawWeakpointRing(ctx, wx, wy, profile.weakpointColor);
-    }
-
-    // 脉冲发光双目
-    if (profile.eyes && profile.eyes.length > 0) {
-      const eyePulse = 0.72 + 0.28 * Math.sin(this.time * 6.5);
-      for (const eye of profile.eyes) {
-        const ex = leftX + drawW * eye.nx;
-        const ey = topY + drawH * eye.ny;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const eg = ctx.createRadialGradient(ex, ey, 1, ex, ey, 11 * eyePulse);
-        eg.addColorStop(0, profile.eyeCore);
-        eg.addColorStop(0.45, profile.eyeColor);
-        eg.addColorStop(1, 'rgba(255, 80, 30, 0)');
-        ctx.fillStyle = eg;
-        ctx.beginPath();
-        ctx.arc(ex, ey, 11 * eyePulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // 狂澜雷戟电弧
-    if (profile.lightning && this.vfx) {
-      const x0 = leftX + drawW * profile.lightning.x0;
-      const y0 = topY + drawH * profile.lightning.y0;
-      const x1 = leftX + drawW * profile.lightning.x1;
-      const y1 = topY + drawH * profile.lightning.y1;
-      this.lightningAcc += dt;
-      if (this.lightningAcc > 0.065) {
-        this.lightningAcc = 0;
-        this.lightningSeed = Math.random();
-      }
-      if (this.lightningSeed > 0.22) {
-        this.vfx.drawLightningArc(ctx, x0, y0, x1, y1, '#F2B705', '#FFFBE0', 6, 9);
-      }
-    }
-
-    // 焚天五处掌焰
-    if (profile.flames && profile.flames.length > 0) {
+    // 7. 异色变种 / 狂暴环境微粒
+    if (this.vfx && (variantId !== 'normal' || isEnraged)) {
       this.emberAcc += dt;
-      const emitNow = this.emberAcc > 0.09;
-      if (emitNow) this.emberAcc = 0;
-      for (let i = 0; i < profile.flames.length; i++) {
-        const fl = profile.flames[i];
-        const fx = leftX + drawW * fl.nx;
-        const fy = topY + drawH * fl.ny;
-        const flick = 0.85 + 0.25 * Math.sin(this.time * 13 + i * 2.1);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, fl.r * flick);
-        fg.addColorStop(0, 'rgba(255, 246, 175, 0.72)');
-        fg.addColorStop(0.45, 'rgba(255, 130, 32, 0.42)');
-        fg.addColorStop(1, 'rgba(201, 59, 43, 0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.arc(fx, fy, fl.r * flick, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        if (emitNow && this.vfx && Math.random() < 0.65) {
-          this.vfx.emitBossEmbers(anchorX + jx + fx, anchorBottomY + dropOffsetY + jy + fy, i % 2 === 0 ? '#FFE478' : '#FF7E26', 1, false);
-        }
+      const emitRate = isEnraged ? 0.065 : 0.13;
+      if (this.emberAcc > emitRate) {
+        this.emberAcc = 0;
+        const ox = (Math.random() - 0.5) * drawW * 0.72;
+        const oy = -(0.28 + Math.random() * 0.58) * drawH;
+        const col = isEnraged ? (Math.random() < 0.5 ? '#E60023' : '#FFD000') : vMeta.particleColor;
+        this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, col, 1, variantId === 'venom' || variantId === 'shadow');
       }
     }
 
-    // 超巨神五系专属周身能量特效（木/雷/火/冰/混沌）
+    // 8. 超巨神五系专属周身能量特效（木/雷/火/冰/混沌）
     if (profile.isColossal && this.vfx) {
       if (profile.bossFx === 'flame') {
         this.emberAcc += dt;
@@ -1228,7 +1322,7 @@ export class BattleRenderer {
           this.emberAcc = 0;
           const ox = (Math.random() - 0.5) * drawW * 0.72;
           const oy = -(0.35 + Math.random() * 0.56) * drawH;
-          this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.5 ? '#FFD000' : '#E60023', 1, false);
+          this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.5 ? '#FFD000' : '#E60023', 1, false);
         }
       } else if (profile.bossFx === 'wood') {
         this.emberAcc += dt;
@@ -1236,7 +1330,7 @@ export class BattleRenderer {
           this.emberAcc = 0;
           const ox = (Math.random() - 0.5) * drawW * 0.74;
           const oy = -(0.28 + Math.random() * 0.56) * drawH;
-          this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.5 ? '#00E676' : '#FFD000', 1, false);
+          this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.5 ? '#00E676' : '#FFD000', 1, false);
         }
       } else if (profile.bossFx === 'frost') {
         this.emberAcc += dt;
@@ -1244,7 +1338,7 @@ export class BattleRenderer {
           this.emberAcc = 0;
           const ox = (Math.random() - 0.5) * drawW * 0.78;
           const oy = -(0.32 + Math.random() * 0.58) * drawH;
-          this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.6 ? '#00E5FF' : '#FFFFFF', 1, false);
+          this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.6 ? '#00E5FF' : '#FFFFFF', 1, false);
         }
       } else if (profile.bossFx === 'chaos') {
         this.lightningAcc += dt;
@@ -1253,7 +1347,7 @@ export class BattleRenderer {
           this.lightningSeed = Math.random();
           const ox = (Math.random() - 0.5) * drawW * 0.78;
           const oy = -(0.30 + Math.random() * 0.58) * drawH;
-          this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.55 ? '#9B4DFF' : '#FFD000', 1, false);
+          this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.55 ? '#9B4DFF' : '#FFD000', 1, false);
         }
         if (this.lightningSeed > 0.6) {
           const a0 = this.time * 2.2 + this.lightningSeed * 6.28;
@@ -1279,7 +1373,7 @@ export class BattleRenderer {
           if (Math.random() < 0.65) {
             const ox = (Math.random() - 0.5) * drawW * 0.76;
             const oy = -(0.32 + Math.random() * 0.55) * drawH;
-            this.vfx.emitBossEmbers(anchorX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.55 ? '#00E5FF' : '#FFD000', 1, false);
+            this.vfx.emitBossEmbers(mainX + jx + ox, anchorBottomY + dropOffsetY + jy + oy, Math.random() < 0.55 ? '#00E5FF' : '#FFD000', 1, false);
           }
         }
         if (this.lightningSeed > 0.58) {
@@ -1303,6 +1397,255 @@ export class BattleRenderer {
       }
     }
 
+    // 9. 前景配件层（冠角 / 鬼火&符环前半圈）
+    if (accessories.length > 0) {
+      this.drawMonsterAccessoriesFront(ctx, 0, -drawH * 0.52, drawW, drawH, accessories, vMeta, isEnraged);
+    }
+
+    // 10. 可破碎六边形能量护盾（血量 <= 50% 触发碎盾特效）
+    if (monster.hasShield && !monster.shieldBroken) {
+      this.drawHexShield(ctx, 0, -drawH * 0.50, Math.max(drawW, drawH) * 0.48);
+    }
+
+    ctx.restore();
+  }
+
+  drawMonsterAccessoriesBack(ctx, cx, cy, drawW, drawH, accessories, vMeta, isEnraged) {
+    const speedMult = isEnraged ? 2.1 : 1.0;
+    const accent = isEnraged ? '#FFD000' : (vMeta?.particleColor ?? '#FFD000');
+
+    for (const acc of accessories) {
+      if (acc === 'halo_wheel') {
+        const r = Math.min(92, Math.max(54, drawH * 0.38));
+        ctx.save();
+        ctx.translate(cx, cy - drawH * 0.08);
+        ctx.rotate(this.time * 0.7 * speedMult);
+        ctx.globalAlpha = isEnraged ? 0.88 : 0.72;
+        ctx.strokeStyle = '#0D0D10';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = isEnraged ? '#E60023' : accent;
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        // 8 道尖刺外辐
+        const spikes = 8;
+        for (let i = 0; i < spikes; i++) {
+          const a = (Math.PI * 2 * i) / spikes;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.fillStyle = i % 2 === 0 ? '#FFD000' : '#E60023';
+          ctx.beginPath();
+          ctx.moveTo(r - 2, -6);
+          ctx.lineTo(r + 16, 0);
+          ctx.lineTo(r - 2, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = '#FFD000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (acc === 'thunder_drums') {
+        const rx = Math.min(108, drawW * 0.56);
+        const ry = Math.min(82, drawH * 0.44);
+        const count = 5;
+        ctx.save();
+        ctx.translate(cx, cy - drawH * 0.04);
+        const pts = [];
+        for (let i = 0; i < count; i++) {
+          const a = Math.PI * 1.12 + (Math.PI * 0.76 * i) / (count - 1);
+          const dx = Math.cos(a) * rx;
+          const dy = Math.sin(a) * ry;
+          pts.push([dx, dy]);
+        }
+        // 太鼓连接雷环弧
+        ctx.strokeStyle = isEnraged ? '#E60023' : '#FFD000';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        for (const [dx, dy] of pts) {
+          ctx.save();
+          ctx.translate(dx, dy);
+          ctx.rotate(this.time * 1.4 * speedMult);
+          ctx.fillStyle = '#0D0D10';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFD000';
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = isEnraged ? '#E60023' : '#0D0D10';
+          ctx.beginPath();
+          ctx.arc(0, -3.6, 2.2, 0, Math.PI * 2);
+          ctx.arc(3.1, 2.0, 2.2, 0, Math.PI * 2);
+          ctx.arc(-3.1, 2.0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (this.vfx && Math.sin(this.time * 14) > 0.35) {
+          const k = Math.floor(this.time * 6) % (count - 1);
+          this.vfx.drawLightningArc(ctx, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1], accent, '#FFFFFF', 3, 5);
+        }
+        ctx.restore();
+      } else if (acc === 'blade_array') {
+        const blades = 6;
+        const rx = Math.max(58, drawW * 0.56);
+        ctx.save();
+        ctx.translate(cx, cy);
+        for (let i = 0; i < blades; i++) {
+          const side = i < 3 ? -1 : 1;
+          const idx = i % 3;
+          const by = -drawH * 0.24 + idx * drawH * 0.22 + Math.sin(this.time * 3.8 + i) * 5;
+          const bx = side * (rx + (idx === 1 ? 14 : 2));
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(side * (-0.42 + idx * 0.22));
+          ctx.fillStyle = '#0D0D10';
+          ctx.beginPath();
+          ctx.moveTo(0, -20);
+          ctx.lineTo(side * 7, 2);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-side * 5, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = isEnraged ? '#E60023' : accent;
+          ctx.beginPath();
+          ctx.moveTo(0, -16);
+          ctx.lineTo(side * 4, 2);
+          ctx.lineTo(0, 10);
+          ctx.lineTo(-side * 3, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (acc === 'chains') {
+        ctx.save();
+        ctx.translate(cx, cy + drawH * 0.08);
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.rotate(side * (0.28 + Math.sin(this.time * 2.1 + side) * 0.05));
+          for (let link = 0; link < 5; link++) {
+            const lx = side * (drawW * 0.34 + link * 12);
+            const ly = -link * 10 + Math.sin(this.time * 3 + link) * 2;
+            ctx.strokeStyle = link % 2 === 0 ? '#0D0D10' : '#FFD000';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, 7, 3.8, side * 0.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (acc === 'wisp_orbit' || acc === 'talisman_ring') {
+        this.drawOrbitItems(ctx, cx, cy, Math.max(58, drawW * 0.52), drawH * 0.24, acc, vMeta, speedMult, false);
+      }
+    }
+  }
+
+  drawMonsterAccessoriesFront(ctx, cx, cy, drawW, drawH, accessories, vMeta, isEnraged) {
+    const speedMult = isEnraged ? 2.1 : 1.0;
+    for (const acc of accessories) {
+      if (acc === 'wisp_orbit' || acc === 'talisman_ring') {
+        this.drawOrbitItems(ctx, cx, cy, Math.max(58, drawW * 0.52), drawH * 0.24, acc, vMeta, speedMult, true);
+      } else if (acc === 'crown_horns') {
+        const crownY = cy - drawH * 0.54 + Math.sin(this.time * 3.8) * 3;
+        ctx.save();
+        ctx.translate(cx, crownY);
+        ctx.fillStyle = '#0D0D10';
+        ctx.beginPath();
+        ctx.moveTo(-22, 6);
+        ctx.lineTo(-26, -12);
+        ctx.lineTo(-9, -2);
+        ctx.lineTo(0, -18);
+        ctx.lineTo(9, -2);
+        ctx.lineTo(26, -12);
+        ctx.lineTo(22, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = isEnraged ? '#E60023' : '#FFD000';
+        ctx.beginPath();
+        ctx.moveTo(-18, 3);
+        ctx.lineTo(-21, -8);
+        ctx.lineTo(-8, 1);
+        ctx.lineTo(0, -13);
+        ctx.lineTo(8, 1);
+        ctx.lineTo(21, -8);
+        ctx.lineTo(18, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  drawOrbitItems(ctx, cx, cy, rx, ry, kind, vMeta, speedMult, frontPass) {
+    const count = kind === 'wisp_orbit' ? 4 : 5;
+    for (let i = 0; i < count; i++) {
+      const a = this.time * 1.9 * speedMult + (Math.PI * 2 * i) / count;
+      const sinA = Math.sin(a);
+      if (frontPass ? sinA < 0 : sinA >= 0) continue;
+      const ox = cx + Math.cos(a) * rx;
+      const oy = cy + sinA * ry;
+      ctx.save();
+      ctx.translate(ox, oy);
+      if (kind === 'wisp_orbit') {
+        const col = vMeta?.particleColor ?? '#00E5FF';
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 12);
+        g.addColorStop(0, '#FFFFFF');
+        g.addColorStop(0.45, col);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.rotate(Math.sin(this.time * 4 + i) * 0.16);
+        ctx.fillStyle = '#0D0D10';
+        ctx.fillRect(-5.5, -10, 11, 20);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(-4, -8.5, 8, 17);
+        ctx.fillStyle = '#E60023';
+        ctx.fillRect(-1.5, -6, 3, 12);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawHexShield(ctx, cx, cy, r) {
+    const pulse = 0.94 + 0.06 * Math.sin(this.time * 7);
+    const radius = r * pulse;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      const px = Math.cos(a) * radius;
+      const py = Math.sin(a) * radius * 0.92;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.12)';
+    ctx.fill();
+    ctx.strokeStyle = '#00E5FF';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 208, 0, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -this.time * 32;
+    ctx.stroke();
     ctx.restore();
   }
 

@@ -1622,10 +1622,50 @@ body {
 .monster-type-tag.type-chesterson { background: #b87e00; border-color: var(--p5-gold); }
 .monster-type-tag.type-portar { background: var(--p5-purple); border-color: var(--p5-white); }
 .monster-type-tag.type-manni { background: #007d94; border-color: var(--p5-cyan); }
+.monster-type-tag.type-lord { background: #b8001f; border-color: var(--p5-gold); color: var(--p5-gold); }
+.monster-type-tag.type-enraged {
+  background: var(--p5-red);
+  border-color: var(--p5-gold);
+  color: var(--p5-gold);
+  animation: timerUrgentBlink 0.45s ease-in-out infinite alternate;
+}
+.monster-type-tag.type-shield { background: #006c80; border-color: var(--p5-cyan); color: #ffffff; }
+.monster-type-tag.type-pack { background: #3b2358; border-color: var(--p5-gold); color: var(--p5-gold); }
+.monster-type-tag.type-var-crimson { background: #c40020; border-color: var(--p5-gold); color: #ffffff; }
+.monster-type-tag.type-var-frost { background: #006c94; border-color: var(--p5-cyan); color: #e4faff; }
+.monster-type-tag.type-var-thunder { background: #5a289e; border-color: var(--p5-gold); color: var(--p5-gold); }
+.monster-type-tag.type-var-shadow { background: #0d0d10; border-color: var(--p5-red); color: #ff546e; }
+.monster-type-tag.type-var-gilded { background: #a87200; border-color: #fff4b0; color: #fff8d6; }
+.monster-type-tag.type-var-venom { background: #146e3c; border-color: #ceff60; color: #e9ffbe; }
 
 .hp-bar-frame.is-boss-mode {
   border-color: var(--p5-gold);
   box-shadow: 3px 3px 0 var(--p5-red);
+}
+.hp-bar-frame.is-shielded {
+  border-color: var(--p5-cyan);
+  box-shadow: 2px 2px 0 #007d94;
+}
+.hp-bar-frame.is-enraged {
+  border-color: var(--p5-gold);
+  box-shadow: 0 0 10px rgba(230, 0, 35, 0.78), 3px 3px 0 var(--p5-red);
+}
+
+@media (max-width: 382px) {
+  .hud-res-row {
+    padding: 1px 4px;
+    gap: 3px;
+  }
+  .res-icon {
+    width: 12px;
+    height: 12px;
+  }
+  .res-value {
+    font-size: 9.5px;
+    letter-spacing: -0.2px;
+    overflow: visible;
+    text-overflow: clip;
+  }
 }
 
 .hp-bar-frame.is-major-boss {

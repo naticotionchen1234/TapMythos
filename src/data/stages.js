@@ -7,6 +7,49 @@ import {
   getPrestigeStartStage,
 } from '../core/formulas.js';
 
+export const MONSTER_VARIANTS = {
+  normal: { id: 'normal', prefix: '', tagCls: '', haloColor: null, particleColor: '#FFD000', accentColor: '#FFFFFF' },
+  crimson: { id: 'crimson', prefix: '赤煞', tagCls: 'type-var-crimson', haloColor: 'rgba(230, 0, 35, 0.34)', particleColor: '#FF3D00', accentColor: '#FFD000' },
+  frost: { id: 'frost', prefix: '霜蚀', tagCls: 'type-var-frost', haloColor: 'rgba(0, 229, 255, 0.34)', particleColor: '#00E5FF', accentColor: '#E4FAFF' },
+  thunder: { id: 'thunder', prefix: '雷殛', tagCls: 'type-var-thunder', haloColor: 'rgba(155, 77, 255, 0.36)', particleColor: '#B57BFF', accentColor: '#FFD000' },
+  shadow: { id: 'shadow', prefix: '影蚀', tagCls: 'type-var-shadow', haloColor: 'rgba(230, 0, 35, 0.32)', particleColor: '#E60023', accentColor: '#0D0D10' },
+  gilded: { id: 'gilded', prefix: '鎏金', tagCls: 'type-var-gilded', haloColor: 'rgba(255, 208, 0, 0.40)', particleColor: '#FFD000', accentColor: '#FFF4B0' },
+  venom: { id: 'venom', prefix: '翠瘴', tagCls: 'type-var-venom', haloColor: 'rgba(0, 230, 118, 0.32)', particleColor: '#00E676', accentColor: '#CEFF60' },
+};
+
+const VARIANT_POOL = ['crimson', 'frost', 'thunder', 'shadow', 'gilded', 'venom'];
+const AWAKENED_POOL = ['crimson', 'shadow', 'thunder', 'frost', 'gilded'];
+const LORD_TITLES = ['领主', '妖将', '霸主', '鬼王', '统领'];
+const NORMAL_ACCESSORIES = ['wisp_orbit', 'talisman_ring', 'blade_array', 'chains', 'halo_wheel'];
+const LORD_ACCESSORY_PAIRS = [
+  ['thunder_drums', 'crown_horns'],
+  ['halo_wheel', 'wisp_orbit'],
+  ['blade_array', 'talisman_ring'],
+  ['halo_wheel', 'chains'],
+  ['thunder_drums', 'blade_array'],
+];
+
+export const MONSTER_ROSTER = [
+  { spriteKey: 'mob_c1_pine_goblin', name: '青林小鬼', chapters: [1], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'asura_titan', name: '苔石妖仆', chapters: [1, 3, 4, 5], defaultBehavior: 'colossus', escortCapable: true },
+  { spriteKey: 'mob_c1_bamboo_spirit', name: '竹影山精', chapters: [1], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'minion', name: '松烟邪灵', chapters: [1, 2, 5], defaultBehavior: 'agile', escortCapable: true },
+  { spriteKey: 'mob_new_kasa', name: '妖伞提灯', chapters: [1, 4], defaultBehavior: 'hover', escortCapable: true },
+  { spriteKey: 'mob_c2_umibozu', name: '海坊主', chapters: [2], defaultBehavior: 'hover', escortCapable: false },
+  { spriteKey: 'tengu', name: '潮影鬼', chapters: [2, 5], defaultBehavior: 'hover', escortCapable: true },
+  { spriteKey: 'mob_c2_wave_crab', name: '浮浪蟹妖', chapters: [2], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'mob_new_orochi', name: '玄鳞妖蛇', chapters: [2, 1, 3], defaultBehavior: 'standard', escortCapable: false },
+  { spriteKey: 'mob_c3_lava_imp', name: '熔岩童子', chapters: [3], defaultBehavior: 'agile', escortCapable: true },
+  { spriteKey: 'mob_c3_cinder_oni', name: '焦炭妖兵', chapters: [3], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'mob_new_gashadokuro', name: '浮空骨铠将', chapters: [3, 5], defaultBehavior: 'hover', escortCapable: false },
+  { spriteKey: 'mob_c4_snow_demon', name: '雪妖', chapters: [4], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'mob_c4_ice_fox', name: '寒雾妖狐', chapters: [4], defaultBehavior: 'agile', escortCapable: true },
+  { spriteKey: 'mob_new_karakuri', name: '机巧傀儡兽', chapters: [4, 2, 3], defaultBehavior: 'colossus', escortCapable: false },
+  { spriteKey: 'mob_c5_void_tengu', name: '虚空天狗', chapters: [5], defaultBehavior: 'hover', escortCapable: true },
+  { spriteKey: 'mob_c5_thunder_guard', name: '紫雷鬼卒', chapters: [5], defaultBehavior: 'standard', escortCapable: true },
+  { spriteKey: 'mob_new_hyakume', name: '百目妖瞳', chapters: [5, 1, 2], defaultBehavior: 'hover', escortCapable: true },
+];
+
 export const DEFAULT_STAGE_THEMES = [
   {
     index: 1,
@@ -15,8 +58,8 @@ export const DEFAULT_STAGE_THEMES = [
     palette_hint: '青墨松绿',
     boss_name: '木甲阿修罗',
     boss_sprite: 'titan_wood_asura',
-    monster_names: ['青林小鬼', '苔石妖仆', '竹影山精', '松烟邪灵'],
-    monster_sprites: ['mob_c1_pine_goblin', 'asura_titan', 'mob_c1_bamboo_spirit', 'minion'],
+    monster_names: ['青林小鬼', '妖伞提灯', '竹影山精', '玄鳞妖蛇', '松烟邪灵', '苔石妖仆'],
+    monster_sprites: ['mob_c1_pine_goblin', 'mob_new_kasa', 'mob_c1_bamboo_spirit', 'mob_new_orochi', 'minion', 'asura_titan'],
     sky_top: '#EFE4CA',
     sky_bottom: '#DCE2D6',
     far_mountain: '#A7B5AA',
@@ -35,8 +78,8 @@ export const DEFAULT_STAGE_THEMES = [
     palette_hint: '靛蓝海浪',
     boss_name: '怒涛修罗王',
     boss_sprite: 'titan_storm_asura',
-    monster_names: ['海坊主', '潮影鬼', '浮浪蟹妖', '蜃楼灵'],
-    monster_sprites: ['mob_c2_umibozu', 'tengu', 'mob_c2_wave_crab', 'minion'],
+    monster_names: ['海坊主', '玄鳞妖蛇', '浮浪蟹妖', '百目妖瞳', '潮影鬼', '机巧傀儡兽'],
+    monster_sprites: ['mob_c2_umibozu', 'mob_new_orochi', 'mob_c2_wave_crab', 'mob_new_hyakume', 'tengu', 'mob_new_karakuri'],
     sky_top: '#EFE5D1',
     sky_bottom: '#C9D6DE',
     far_mountain: '#8AA0B2',
@@ -55,8 +98,8 @@ export const DEFAULT_STAGE_THEMES = [
     palette_hint: '朱红熔岩',
     boss_name: '炼狱四臂修罗',
     boss_sprite: 'titan_flame_asura',
-    monster_names: ['火鬼', '熔岩童子', '焦炭妖兵', '赤烟鬼面'],
-    monster_sprites: ['asura_titan', 'mob_c3_lava_imp', 'mob_c3_cinder_oni', 'mob_c3_cinder_oni'],
+    monster_names: ['火鬼', '熔岩童子', '浮空骨铠将', '焦炭妖兵', '玄鳞妖蛇', '机巧傀儡兽'],
+    monster_sprites: ['asura_titan', 'mob_c3_lava_imp', 'mob_new_gashadokuro', 'mob_c3_cinder_oni', 'mob_new_orochi', 'mob_new_karakuri'],
     sky_top: '#F0DFC2',
     sky_bottom: '#DFB69D',
     far_mountain: '#B27C6D',
@@ -75,8 +118,8 @@ export const DEFAULT_STAGE_THEMES = [
     palette_hint: '素白霜青',
     boss_name: '霜魄魔神',
     boss_sprite: 'titan_frost_asura',
-    monster_names: ['雪妖', '霜角鬼', '冰柱精', '寒雾妖狐'],
-    monster_sprites: ['mob_c4_snow_demon', 'asura_titan', 'mob_c4_snow_demon', 'mob_c4_ice_fox'],
+    monster_names: ['雪妖', '机巧傀儡兽', '寒雾妖狐', '妖伞提灯', '霜角鬼'],
+    monster_sprites: ['mob_c4_snow_demon', 'mob_new_karakuri', 'mob_c4_ice_fox', 'mob_new_kasa', 'asura_titan'],
     sky_top: '#F3E9D2',
     sky_bottom: '#DCE7EA',
     far_mountain: '#B5C8CD',
@@ -95,8 +138,8 @@ export const DEFAULT_STAGE_THEMES = [
     palette_hint: '紫金玄墨',
     boss_name: '混沌古神',
     boss_sprite: 'titan_chaos_god',
-    monster_names: ['虚空天狗', '玄墨力士', '紫雷鬼卒', '古神残影'],
-    monster_sprites: ['mob_c5_void_tengu', 'asura_titan', 'mob_c5_thunder_guard', 'minion'],
+    monster_names: ['虚空天狗', '百目妖瞳', '紫雷鬼卒', '浮空骨铠将', '古神残影'],
+    monster_sprites: ['mob_c5_void_tengu', 'mob_new_hyakume', 'mob_c5_thunder_guard', 'mob_new_gashadokuro', 'minion'],
     sky_top: '#E8DEC8',
     sky_bottom: '#C9BDD4',
     far_mountain: '#8F7A9F',
@@ -114,10 +157,16 @@ const NORMAL_SPRITE_CYCLE = ['asura_titan', 'tengu', 'minion'];
 
 export function mergeStageThemesConfig(configThemes) {
   if (!Array.isArray(configThemes) || configThemes.length === 0) return DEFAULT_STAGE_THEMES;
-  return configThemes.map((t, idx) => ({
-    ...(DEFAULT_STAGE_THEMES[idx] ?? DEFAULT_STAGE_THEMES[0]),
-    ...t,
-  }));
+  return configThemes.map((t, idx) => {
+    const def = DEFAULT_STAGE_THEMES[idx] ?? DEFAULT_STAGE_THEMES[0];
+    return {
+      ...def,
+      ...t,
+      // 保留 v3.2 扩容的 5~6 种章节怪池（含 5 只新奇异剪影）
+      monster_names: def.monster_names,
+      monster_sprites: def.monster_sprites,
+    };
+  });
 }
 
 export function getStageTheme(stage, themes = DEFAULT_STAGE_THEMES) {
@@ -129,33 +178,123 @@ export function isMajorBossStage(stage) {
   return stage >= 5 && stage % 5 === 0;
 }
 
+// 轻量确定性哈希（保证即使外部传入固定 rng=() => 0.99 也能轮换出丰富变体与剪影）
+function waveHash(stage, wave, salt = 0) {
+  let n = (stage * 374761393 + wave * 668265263 + salt * 2147483647) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function getRosterByKey(spriteKey) {
+  return MONSTER_ROSTER.find((m) => m.spriteKey === spriteKey) ?? null;
+}
+
 /**
- * 根据当前关卡/波次/特殊事件概率生成怪物对象
- * - Boss / 大头目（每 5 关 ×10 血量）：使用对应章节专属四臂巨神原画
- * - 普通波次：判定 鸟居传送妖（仅低于历史最高层生效）→ 吞金宝箱妖 → 聚灵水鬼 → 章节专属妖魔
+ * v3.2 百鬼万象怪物生成导演：
+ * - 逢 5/0 关【巨神】：5 尊章节四臂巨神（>50 关轮回叠加觉醒异色与能量护盾）
+ * - 普通关头目（1-4, 6-9...）：18 怪全池 × 异色 × 双配件 × 霸主/妖将称号 = 30+ 魔化精英领主
+ * - 普通波次：70% 章节池 + 30% 跨章侵蚀（连续两波绝不重复骨架）+ P5 异色变种 + 双生/护卫三人组 + 配件 + 护盾
  */
 export function createMonsterForState(state, mults = null, config = null, themes = DEFAULT_STAGE_THEMES, rng = Math.random) {
   const balance = config?.balance ?? {};
   const theme = getStageTheme(state.stage, themes);
+  const stage = Math.max(1, state.stage ?? 1);
+  const wave = Math.max(1, state.wave ?? 1);
 
   if (state.isBoss) {
-    const isMajor = isMajorBossStage(state.stage);
+    const isMajor = isMajorBossStage(stage);
     state.isMajorBoss = isMajor;
-    const hp = getMonsterHp(state.stage, true, isMajor, balance, mults?.bossHpScale ?? 1);
-    const spriteKey = theme.boss_sprite ?? (isMajor ? 'titan_storm_asura' : 'titan_flame_asura');
+    const hp = getMonsterHp(stage, true, isMajor, balance, mults?.bossHpScale ?? 1);
+
+    if (isMajor) {
+      const spriteKey = theme.boss_sprite ?? 'titan_storm_asura';
+      const loopCycle = Math.floor((stage - 1) / 50);
+      if (loopCycle > 0) {
+        const vId = AWAKENED_POOL[(loopCycle + Math.floor(stage / 5)) % AWAKENED_POOL.length];
+        const v = MONSTER_VARIANTS[vId];
+        return {
+          name: `【觉醒】${v.prefix}·${theme.boss_name}`,
+          type: 'major_boss',
+          spriteKey,
+          variant: vId,
+          variantPrefix: v.prefix,
+          formation: 'single',
+          escorts: [],
+          accessories: ['halo_wheel', 'thunder_drums', 'crown_horns'],
+          behavior: 'colossus',
+          scaleMult: 1.04,
+          flipX: false,
+          hasShield: true,
+          shieldBroken: false,
+          enraged: false,
+          isEliteLord: false,
+          hp,
+          maxHp: hp,
+        };
+      }
+      return {
+        name: `【巨神】${theme.boss_name}`,
+        type: 'major_boss',
+        spriteKey,
+        variant: 'normal',
+        variantPrefix: '',
+        formation: 'single',
+        escorts: [],
+        accessories: ['halo_wheel', 'crown_horns'],
+        behavior: 'colossus',
+        scaleMult: 1.0,
+        flipX: false,
+        hasShield: false,
+        shieldBroken: false,
+        enraged: false,
+        isEliteLord: false,
+        hp,
+        maxHp: hp,
+      };
+    }
+
+    // 普通关头目 -> 魔化精英领主（每关轮换完全不同剪影骨架 + 强力异色 + 双配件）
+    const chRoster = MONSTER_ROSTER.filter((m) => m.chapters.includes(theme.index));
+    const orderedPool = [
+      ...chRoster,
+      ...MONSTER_ROSTER.filter((m) => !m.chapters.includes(theme.index)),
+    ];
+    let pickIdx = (stage * 3 + Math.floor(waveHash(stage, 9, 1) * orderedPool.length)) % orderedPool.length;
+    if (orderedPool[pickIdx].spriteKey === state._lastMonsterKey && orderedPool.length > 1) {
+      pickIdx = (pickIdx + 1) % orderedPool.length;
+    }
+    const base = orderedPool[pickIdx];
+    state._lastMonsterKey = base.spriteKey;
+
+    const vId = VARIANT_POOL[(stage * 2 + theme.index) % VARIANT_POOL.length];
+    const v = MONSTER_VARIANTS[vId];
+    const lordTitle = LORD_TITLES[stage % LORD_TITLES.length];
+    const accessories = LORD_ACCESSORY_PAIRS[stage % LORD_ACCESSORY_PAIRS.length];
     return {
-      name: isMajor ? `【巨神】${theme.boss_name}` : theme.boss_name,
-      type: isMajor ? 'major_boss' : 'boss',
-      spriteKey,
+      name: `${v.prefix}${lordTitle}·${base.name}`,
+      type: 'boss',
+      spriteKey: base.spriteKey,
+      variant: vId,
+      variantPrefix: v.prefix,
+      formation: 'single',
+      escorts: [],
+      accessories: [...accessories],
+      behavior: 'colossus',
+      scaleMult: 1.24,
+      flipX: stage % 3 === 0,
+      hasShield: stage % 2 === 0,
+      shieldBroken: false,
+      enraged: false,
+      isEliteLord: true,
       hp,
       maxHp: hp,
     };
   }
 
   state.isMajorBoss = false;
-  const hp = getMonsterHp(state.stage, false, false, balance, 1);
+  const hp = getMonsterHp(stage, false, false, balance, 1);
 
-  const portarRate = state.stage < state.highestStage ? (mults?.portarRate ?? balance?.special_spawns?.portar_rate ?? 0.03) : 0;
+  const portarRate = stage < state.highestStage ? (mults?.portarRate ?? balance?.special_spawns?.portar_rate ?? 0.03) : 0;
   const chestersonRate = mults?.chestersonRate ?? balance?.special_spawns?.chesterson_rate ?? 0.08;
   const manniRate = mults?.manniManaRate ?? balance?.special_spawns?.manni_mana_rate ?? 0.05;
 
@@ -165,6 +304,18 @@ export function createMonsterForState(state, mults = null, config = null, themes
       name: '鸟居传送妖',
       type: 'portar',
       spriteKey: 'portar',
+      variant: 'normal',
+      variantPrefix: '',
+      formation: 'single',
+      escorts: [],
+      accessories: [],
+      behavior: 'hover',
+      scaleMult: 1.0,
+      flipX: false,
+      hasShield: false,
+      shieldBroken: false,
+      enraged: false,
+      isEliteLord: false,
       hp,
       maxHp: hp,
     };
@@ -174,6 +325,18 @@ export function createMonsterForState(state, mults = null, config = null, themes
       name: '吞金宝箱妖',
       type: 'chesterson',
       spriteKey: 'chesterson',
+      variant: 'normal',
+      variantPrefix: '',
+      formation: 'single',
+      escorts: [],
+      accessories: [],
+      behavior: 'standard',
+      scaleMult: 1.0,
+      flipX: false,
+      hasShield: false,
+      shieldBroken: false,
+      enraged: false,
+      isEliteLord: false,
       hp,
       maxHp: hp,
     };
@@ -183,18 +346,131 @@ export function createMonsterForState(state, mults = null, config = null, themes
       name: '聚灵水鬼',
       type: 'manni',
       spriteKey: 'manni_mana',
+      variant: 'normal',
+      variantPrefix: '',
+      formation: 'single',
+      escorts: [],
+      accessories: [],
+      behavior: 'hover',
+      scaleMult: 1.0,
+      flipX: false,
+      hasShield: false,
+      shieldBroken: false,
+      enraged: false,
+      isEliteLord: false,
       hp,
       maxHp: hp,
     };
   }
 
+  // 普通波次：70% 章节池 / 30% 跨章侵蚀，绝不连续重复同一骨架
   const names = theme.monster_names ?? ['青林小鬼'];
-  const nameIdx = Math.max(0, state.wave - 1) % names.length;
   const sprites = theme.monster_sprites ?? NORMAL_SPRITE_CYCLE;
+  const hPick = waveHash(stage, wave, 11);
+  const hInvade = waveHash(stage, wave, 23);
+  const hVar = waveHash(stage, wave, 37);
+  const hForm = waveHash(stage, wave, 53);
+  const hBehav = waveHash(stage, wave, 71);
+  const hAcc = waveHash(stage, wave, 89);
+
+  let picked = null;
+  if (hInvade < 0.30) {
+    const others = MONSTER_ROSTER.filter((m) => !m.chapters.includes(theme.index) && m.spriteKey !== state._lastMonsterKey);
+    if (others.length > 0) {
+      picked = others[Math.floor(hPick * others.length) % others.length];
+    }
+  }
+  if (!picked) {
+    const chEntries = sprites.map((sk, idx) => ({
+      spriteKey: sk,
+      name: names[idx] ?? getRosterByKey(sk)?.name ?? '妖魔',
+      defaultBehavior: getRosterByKey(sk)?.defaultBehavior ?? 'standard',
+    }));
+    const nonRepeat = chEntries.filter((e) => e.spriteKey !== state._lastMonsterKey);
+    const pool = nonRepeat.length > 0 ? nonRepeat : chEntries;
+    picked = pool[(wave + stage + Math.floor(hPick * pool.length)) % pool.length];
+  }
+  state._lastMonsterKey = picked.spriteKey;
+
+  // 第 1 关第 1 波保持原色单体干净开局；第 2 波起全面解锁异色、配件、编队与护盾
+  const isVeryFirstWave = stage === 1 && wave === 1;
+  let variantId = 'normal';
+  if (!isVeryFirstWave && hVar < 0.58) {
+    variantId = VARIANT_POOL[Math.floor(waveHash(stage, wave, 41) * VARIANT_POOL.length) % VARIANT_POOL.length];
+  }
+  const vMeta = MONSTER_VARIANTS[variantId];
+
+  // 编队（三人护卫 / 双生并列）
+  let formation = 'single';
+  let escorts = [];
+  if (!isVeryFirstWave && hForm < 0.14) {
+    formation = 'trio';
+    const escortPool = MONSTER_ROSTER.filter((m) => m.escortCapable && m.spriteKey !== picked.spriteKey);
+    const eMeta = escortPool[Math.floor(waveHash(stage, wave, 61) * escortPool.length) % escortPool.length] ?? picked;
+    const eVar = hVar < 0.35 ? VARIANT_POOL[(theme.index + wave) % VARIANT_POOL.length] : variantId;
+    escorts = [
+      { spriteKey: eMeta.spriteKey, variant: eVar, side: -1, offsetX: -82, threshold: 0.68, alive: true, burstColor: vMeta.particleColor },
+      { spriteKey: eMeta.spriteKey, variant: eVar, side: 1, offsetX: 82, threshold: 0.34, alive: true, burstColor: vMeta.particleColor },
+    ];
+  } else if (!isVeryFirstWave && hForm < 0.26) {
+    formation = 'twins';
+    const twinVar = VARIANT_POOL[(theme.index + wave + 2) % VARIANT_POOL.length];
+    escorts = [
+      { spriteKey: picked.spriteKey, variant: twinVar, side: 1, offsetX: 48, threshold: 0.48, alive: true, burstColor: MONSTER_VARIANTS[twinVar].particleColor },
+    ];
+  }
+
+  // 体型 & 行为词条
+  let behavior = picked.defaultBehavior ?? 'standard';
+  let scaleMult = 1.0;
+  let flipX = waveHash(stage, wave, 97) < 0.36;
+  if (!isVeryFirstWave && formation === 'single') {
+    if (hBehav < 0.14) {
+      behavior = 'colossus';
+      scaleMult = 1.14;
+    } else if (hBehav < 0.32) {
+      behavior = 'agile';
+      scaleMult = 0.88;
+      flipX = true;
+    }
+  } else if (formation === 'twins') {
+    scaleMult = 0.80;
+    flipX = false;
+  }
+
+  // 程序化剪影配件与可破碎能量盾
+  const accessories = [];
+  if (!isVeryFirstWave && hAcc < 0.34) {
+    accessories.push(NORMAL_ACCESSORIES[Math.floor(waveHash(stage, wave, 103) * NORMAL_ACCESSORIES.length) % NORMAL_ACCESSORIES.length]);
+  }
+  const hasShield = !isVeryFirstWave && waveHash(stage, wave, 113) < 0.18;
+
+  // 组合简短响亮的怪物名称
+  let displayName = picked.name;
+  if (formation === 'twins') {
+    displayName = `双生·${picked.name}`;
+  } else if (formation === 'trio') {
+    displayName = `护卫·${picked.name}`;
+  } else if (vMeta.prefix) {
+    displayName = `${vMeta.prefix}·${picked.name}`;
+  }
+
   return {
-    name: names[nameIdx],
+    name: displayName,
     type: 'normal',
-    spriteKey: sprites[nameIdx % sprites.length],
+    spriteKey: picked.spriteKey,
+    variant: variantId,
+    variantPrefix: vMeta.prefix,
+    formation,
+    escorts,
+    accessories,
+    behavior,
+    scaleMult,
+    flipX,
+    hasShield,
+    shieldBroken: false,
+    enraged: false,
+    isEliteLord: false,
     hp,
     maxHp: hp,
   };

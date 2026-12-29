@@ -520,6 +520,53 @@ export class VFXManager {
     this.triggerShake(4.5);
   }
 
+  spawnShieldBreak(cssX, cssY) {
+    this.spawnShockwave(cssX, cssY, true, true);
+    this.spawnStarburst(cssX, cssY, true, true);
+    for (let i = 0; i < 18; i++) {
+      const a = (Math.PI * 2 * i) / 18 + (Math.random() * 0.25 - 0.125);
+      const spd = 155 + Math.random() * 210;
+      this.particles.push({
+        kind: 'shard',
+        x: cssX + Math.cos(a) * 34,
+        y: cssY + Math.sin(a) * 28,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 60,
+        gravity: 280,
+        size: 6 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 16,
+        color: i % 3 === 0 ? '#00E5FF' : (i % 3 === 1 ? '#FFFFFF' : '#FFD000'),
+        age: 0,
+        life: 0.38 + Math.random() * 0.22,
+      });
+    }
+    this.triggerShake(4.5);
+  }
+
+  spawnEscortBurst(cssX, cssY, color = '#E60023') {
+    this.spawnShockwave(cssX, cssY, true, false);
+    this.spawnInkStamp(cssX, cssY, false, cssX > 195 ? 1 : -1);
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 110 + Math.random() * 190;
+      this.particles.push({
+        kind: i % 2 === 0 ? 'spark' : 'shard',
+        x: cssX + (Math.random() * 16 - 8),
+        y: cssY + (Math.random() * 14 - 7),
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 55,
+        gravity: 260,
+        size: 3.4 + Math.random() * 3.4,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+        color: i % 3 === 0 ? color : (i % 3 === 1 ? '#FFD000' : '#FFFFFF'),
+        age: 0,
+        life: 0.28 + Math.random() * 0.2,
+      });
+    }
+  }
+
   spawnCompanionBolt(fromX, fromY, toX, toY, role = 'melee', heroId = 0) {
     if (this.companionBolts.length >= 20) return;
     const tx = toX + (Math.random() * 44 - 22);

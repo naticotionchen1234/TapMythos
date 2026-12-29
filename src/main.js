@@ -477,8 +477,55 @@ async function bootstrap() {
       }
       renderer.triggerMonsterEntrance(true);
     } else {
-      renderer.triggerMonsterEntrance(false);
+      renderer.triggerMonsterEntrance(state.monster?.behavior === 'colossus');
     }
+  }
+
+  function checkMonsterPhaseTransitions(state, titanCenter) {
+    const m = state.monster;
+    if (!m || !m.maxHp || m.maxHp.isZero()) return false;
+    const hpRatio = Math.max(0, Math.min(1, m.hp.div(m.maxHp).toNumber()));
+    let changed = false;
+
+    // 半血破碎六边形能量护盾
+    if (m.hasShield && !m.shieldBroken && hpRatio <= 0.50) {
+      m.shieldBroken = true;
+      changed = true;
+      if (typeof vfx.spawnShieldBreak === 'function') {
+        vfx.spawnShieldBreak(titanCenter.x, titanCenter.y);
+      }
+      vfx.spawnDamageText(0.5, 0.28, '破盾!', true, false, {
+        color: '#00E5FF',
+        tag: 'SHIELD BREAK',
+        sizeMult: 1.06,
+      });
+    }
+
+    // 三人护卫 / 双生编队随血量逐一炸飞退场
+    if (Array.isArray(m.escorts) && m.escorts.length > 0) {
+      for (const es of m.escorts) {
+        if (es.alive && hpRatio <= es.threshold) {
+          es.alive = false;
+          changed = true;
+          if (typeof vfx.spawnEscortBurst === 'function') {
+            vfx.spawnEscortBurst(titanCenter.x + (es.offsetX ?? 0), titanCenter.y + 30, es.burstColor ?? '#E60023');
+          }
+          vfx.triggerShake(3);
+        }
+      }
+    }
+
+    // Boss / 巨神 35% 血量以下进入二阶段狂暴
+    if ((m.type === 'boss' || m.type === 'major_boss') && !m.enraged && hpRatio <= 0.35) {
+      m.enraged = true;
+      changed = true;
+      vfx.spawnShockwave(titanCenter.x, titanCenter.y, true, false);
+      if (typeof vfx.spawnImpactFrame === 'function') {
+        vfx.spawnImpactFrame(titanCenter.x, titanCenter.y, true);
+      }
+      vfx.spawnEventBanner('头目狂暴！', `${m.name} 进入二阶段`, 'crimson', 1.45);
+    }
+    return changed;
   }
 
   function triggerPetFlufferBlast(state, mults, fmt) {
@@ -496,7 +543,11 @@ async function bootstrap() {
       sizeMult: 1.08,
     });
     const res = applyDamageWithSplash(state, dmg, mults, config, data.themes, { allowBossSplash: false });
-    applyStrikeResult(state, res, titanCenter, fmt);
+    if (res.killedCount > 0) {
+      applyStrikeResult(state, res, titanCenter, fmt);
+    } else {
+      checkMonsterPhaseTransitions(state, titanCenter);
+    }
     if (res.stageCleared || res.enteredBoss || res.portarJump > 0) {
       store.notify('stage');
     }
@@ -572,7 +623,11 @@ async function bootstrap() {
     const res = applyDamageWithSplash(state, damage, mults, config, data.themes, {
       allowBossSplash: Boolean(options.allowBossSplash),
     });
-    applyStrikeResult(state, res, titanCenter, fmt);
+    if (res.killedCount > 0) {
+      applyStrikeResult(state, res, titanCenter, fmt);
+    } else {
+      checkMonsterPhaseTransitions(state, titanCenter);
+    }
 
     // 灵兽毛毛蓄能（玩家手动点击累计 20 次）
     if (options.countForPet && state.pet.unlocked) {
@@ -884,6 +939,7 @@ async function bootstrap() {
           applyStrikeResult(state, res, titanCenter, state.settings.numberFormat);
           store.notify(res.stageCleared || res.enteredBoss || res.portarJump > 0 ? 'stage' : 'tap');
         } else {
+          checkMonsterPhaseTransitions(state, titanCenter);
           if (heroDmgShowAcc >= 0.65) {
             heroDmgShowAcc = 0;
             vfx.spawnDamageText(0.5 + (Math.random() * 0.14 - 0.07), 0.34, formatBigNumber(dmg, state.settings.numberFormat), false, false, {

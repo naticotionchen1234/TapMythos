@@ -444,12 +444,34 @@ export class HUDController {
       this.el.battleHint.classList.toggle('is-hidden', Boolean(state.ui.hasTapped));
     }
 
-    // 怪物类型角标
+    // 怪物类型 / 异色 / 护盾 / 编队 / 领主 / 狂暴角标
     const tagMeta = MONSTER_TAG_META[monsterType];
     if (this.el.monsterTag) {
-      if (tagMeta) {
+      const m = state.monster ?? {};
+      if (monsterType === 'boss' && m.enraged) {
+        this.el.monsterTag.textContent = '狂暴头目';
+        this.el.monsterTag.className = 'monster-type-tag type-enraged';
+      } else if (monsterType === 'boss' && m.isEliteLord) {
+        this.el.monsterTag.textContent = m.hasShield && !m.shieldBroken ? '护盾领主' : '领主';
+        this.el.monsterTag.className = `monster-type-tag ${m.hasShield && !m.shieldBroken ? 'type-shield' : 'type-lord'}`;
+      } else if (monsterType === 'major_boss' && m.enraged) {
+        this.el.monsterTag.textContent = '狂暴巨神';
+        this.el.monsterTag.className = 'monster-type-tag type-enraged';
+      } else if (tagMeta) {
         this.el.monsterTag.textContent = tagMeta.text;
         this.el.monsterTag.className = `monster-type-tag ${tagMeta.cls}`;
+      } else if (m.hasShield && !m.shieldBroken) {
+        this.el.monsterTag.textContent = '护盾';
+        this.el.monsterTag.className = 'monster-type-tag type-shield';
+      } else if (m.formation === 'trio') {
+        this.el.monsterTag.textContent = '群怪';
+        this.el.monsterTag.className = 'monster-type-tag type-pack';
+      } else if (m.formation === 'twins') {
+        this.el.monsterTag.textContent = '双生';
+        this.el.monsterTag.className = 'monster-type-tag type-pack';
+      } else if (m.variant && m.variant !== 'normal' && m.variantPrefix) {
+        this.el.monsterTag.textContent = m.variantPrefix;
+        this.el.monsterTag.className = `monster-type-tag type-var-${m.variant}`;
       } else {
         this.el.monsterTag.className = 'monster-type-tag hidden';
       }
@@ -464,6 +486,8 @@ export class HUDController {
       else if (monsterType === 'portar') this.el.hpFrame.classList.add('is-portar');
       else if (monsterType === 'manni') this.el.hpFrame.classList.add('is-manni');
       else this.el.hpFrame.classList.add('is-normal-mode');
+      if (state.monster?.enraged) this.el.hpFrame.classList.add('is-enraged');
+      else if (state.monster?.hasShield && !state.monster?.shieldBroken) this.el.hpFrame.classList.add('is-shielded');
     }
 
     // 关卡波次 / Boss 倒计时 / 超时「再战头目」按钮
