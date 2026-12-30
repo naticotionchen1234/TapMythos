@@ -258,3 +258,55 @@ BigNumber.ONE = new BigNumber(1, 0);
 export function formatBigNumber(value, mode = 'suffix', decimals = 2) {
   return BigNumber.from(value).format(mode, decimals);
 }
+
+/**
+ * 顶部 HUD 核心数字专用紧凑格式：
+ * - < 10,000（1万以下）：显示精确整数（如 0、950、9999），最多 4 位
+ * - >= 10,000（1万及以上）：1 位小数简写（如 12.3K、1.2M、598.5B、1.5aa），固定紧凑宽度不溢出
+ */
+export function formatHudNumber(value, mode = 'suffix') {
+  const bn = BigNumber.from(value);
+  if (bn.m === 0) return '0';
+  const sign = bn.m < 0 ? '-' : '';
+  const absM = Math.abs(bn.m);
+
+  if (bn.e < 4) {
+    const raw = absM * Math.pow(10, bn.e);
+    const rounded = Math.round(raw);
+    if (rounded >= 10000) {
+      return mode === 'scientific' ? `${sign}1.0e4` : `${sign}10K`;
+    }
+    return `${sign}${rounded}`;
+  }
+
+  if (mode === 'scientific') {
+    let sciM = Number((absM + 1e-9).toFixed(1));
+    let sciE = bn.e;
+    if (sciM >= 10) {
+      sciM /= 10;
+      sciE += 1;
+    }
+    return `${sign}${sciM.toFixed(1)}e${sciE}`;
+  }
+
+  let tier = Math.floor(bn.e / 3);
+  let scaled = absM * Math.pow(10, bn.e - tier * 3);
+  let suffix = BigNumber.getSuffixForTier(tier);
+  if (suffix === null) {
+    return `${sign}${(absM + 1e-9).toFixed(1)}e${bn.e}`;
+  }
+
+  const fixed = Number((scaled + 1e-9).toFixed(1));
+  if (fixed >= 1000) {
+    tier += 1;
+    scaled /= 1000;
+    suffix = BigNumber.getSuffixForTier(tier);
+    if (suffix === null) {
+      return `${sign}${(absM + 1e-9).toFixed(1)}e${bn.e}`;
+    }
+  }
+
+  const str = Number((scaled + 1e-9).toFixed(1)).toString();
+  return `${sign}${str}${suffix}`;
+}
+

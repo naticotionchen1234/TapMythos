@@ -42,6 +42,7 @@ body {
   height: 100dvh;
   height: var(--app-vh, 100dvh);
   overflow: hidden;
+  overflow: clip;
   overscroll-behavior: none;
   touch-action: manipulation;
   user-select: none;
@@ -100,6 +101,7 @@ body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  overflow: clip;
 }
 
 /* 逻辑舞台固定为 375px 宽（设计稿 750px @2x），整体随屏幕等比缩放 */
@@ -111,6 +113,7 @@ body {
   height: var(--stage-h, 740px);
   flex-shrink: 0;
   overflow: hidden;
+  overflow: clip;
   background: var(--p5-black);
   transform: scale(var(--stage-scale, 1));
   transform-origin: center center;
@@ -223,10 +226,10 @@ body {
   height: 10%;
   min-height: 68px;
   display: grid;
-  grid-template-columns: minmax(76px, 0.92fr) minmax(0, 1.56fr) minmax(88px, 0.98fr);
+  grid-template-columns: 72px minmax(0, 1fr) 108px;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 4px 6px;
   background:
     radial-gradient(rgba(230, 0, 35, 0.16) 1px, transparent 0),
     linear-gradient(180deg, #14151e 0%, #0d0d10 100%);
@@ -250,17 +253,18 @@ body {
 }
 
 .stage-scroll-body {
-  width: 96%;
+  width: 100%;
   background: var(--p5-red);
   border: 2px solid var(--p5-gold);
   box-shadow: 3px 3px 0 var(--p5-black);
   transform: skewX(-10deg);
-  padding: 2px 5px;
+  padding: 2px 3px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   line-height: 1.06;
+  overflow: visible;
 }
 
 .stage-scroll-body > * {
@@ -268,56 +272,68 @@ body {
 }
 
 .stage-label-en {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 900;
   font-style: italic;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--p5-gold);
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .stage-label-cn {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
   text-shadow: 1.5px 1.5px 0 var(--p5-black);
   white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .stage-sub-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   margin-top: 1px;
 }
 
 .hud-wave-badge {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 900;
   color: var(--p5-white);
   background: var(--p5-black);
-  padding: 0 5px;
+  padding: 0 4px;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .hud-boss-timer {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 900;
   color: var(--p5-gold);
   background: var(--p5-black);
-  padding: 0 4px;
+  padding: 0 3px;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .btn-retry-boss {
   margin-top: 2px;
-  padding: 1px 6px;
-  font-size: 9px;
+  padding: 1px 5px;
+  font-size: 8.5px;
   font-weight: 900;
   color: var(--p5-black);
   background: var(--p5-gold);
   border: 1.5px solid var(--p5-white);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .hud-hp-zone {
@@ -331,33 +347,40 @@ body {
 .monster-title-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
+  overflow: visible;
 }
 
 .stage-theme-tag {
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 900;
-  padding: 0 5px;
-  line-height: 1.3;
+  padding: 0 3px;
+  line-height: 1.25;
   white-space: nowrap;
   flex-shrink: 0;
   transform: skewX(-10deg);
-  border: 1.5px solid var(--p5-black);
+  border: 1px solid var(--p5-black);
   color: var(--p5-white);
   background: var(--p5-red);
 }
 
 .monster-name {
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 900;
   font-style: italic;
   color: var(--p5-white);
   text-shadow: 2px 2px 0 var(--p5-black);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
   white-space: nowrap;
   min-width: 0;
+  flex-shrink: 1;
+}
+
+.monster-name.is-compact {
+  font-size: 10px;
+  letter-spacing: -0.02em;
 }
 
 .hp-bar-frame {
@@ -385,7 +408,7 @@ body {
   min-width: 0;
   height: 100%;
   background: #1a1b24;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -405,11 +428,13 @@ body {
   position: relative;
   z-index: 1;
   transform: skewX(10deg);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   color: var(--p5-white);
   text-shadow: 0 1px 2px #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000;
   white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
   font-variant-numeric: tabular-nums;
 }
 
@@ -417,29 +442,31 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
-  min-width: 0;
+  gap: 4px;
+  width: 108px;
+  min-width: 108px;
 }
 
 .hud-res-col {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-width: 0;
-  flex: 1;
+  width: 78px;
+  flex: 0 0 78px;
 }
 
 .hud-res-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
+  gap: 2px;
+  width: 78px;
   background: #14161f;
   border: 1.5px solid var(--p5-gold);
   box-shadow: 2px 2px 0 var(--p5-black);
   transform: skewX(-10deg);
-  padding: 1px 5px;
-  min-width: 0;
+  padding: 1px 4px;
+  overflow: visible;
   transition: transform 90ms ease, background-color 120ms ease;
 }
 
@@ -454,17 +481,19 @@ body {
 }
 
 .res-icon {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
 }
 
 .res-value {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   color: var(--p5-gold);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 52px;
+  text-align: right;
+  overflow: visible;
+  text-overflow: clip;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -474,9 +503,9 @@ body {
 }
 
 .btn-settings {
-  width: 28px;
-  height: 28px;
-  padding: 3px;
+  width: 26px;
+  height: 26px;
+  padding: 2px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -493,8 +522,8 @@ body {
 }
 
 .gear-icon {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
 }
 
 /* ==================== 2. 波普战斗画布区 (44%) ==================== */
@@ -531,7 +560,10 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  touch-action: manipulation;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
   cursor: crosshair;
 }
 
@@ -822,11 +854,13 @@ body {
   height: 16px;
   display: flex;
   align-items: center;
+  gap: 4px;
 }
 
 .mana-track {
   position: relative;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   background: #0b1620;
   border: 1.5px solid var(--p5-white);
@@ -1552,8 +1586,20 @@ body {
 }
 
 /* ==================== Boss 战、特殊怪与祥瑞精灵 ==================== */
+.stage-scroll-body.is-boss-retry {
+  padding: 2px 3px;
+  line-height: 1.02;
+}
+
+.stage-scroll-body.is-boss-retry .stage-label-en,
 .stage-scroll-body.is-boss-retry .stage-sub-row {
   display: none;
+}
+
+.stage-scroll-body.is-boss-retry .btn-retry-boss {
+  margin-top: 2px;
+  padding: 1px 5px;
+  line-height: 1.15;
 }
 
 .btn-retry-boss {
@@ -1577,10 +1623,10 @@ body {
 }
 
 .monster-type-tag {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 900;
-  padding: 0 4px;
-  line-height: 1.3;
+  padding: 0 3px;
+  line-height: 1.25;
   color: var(--p5-white);
   background: var(--p5-black);
   border: 1px solid var(--p5-gold);
@@ -2156,7 +2202,7 @@ button.talent-node:active { transform: translateY(1px); }
   background: rgba(13, 13, 16, 0.95);
   border: 2px solid var(--p5-gold);
   box-shadow: 3px 3px 0 var(--p5-red), 0 4px 12px rgba(0, 0, 0, 0.65);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .tutorial-banner > * {
@@ -2195,42 +2241,59 @@ button.talent-node:active { transform: translateY(1px); }
   border: 1px solid #4f566e;
   cursor: pointer;
   line-height: 1.25;
+  pointer-events: auto;
 }
 
 .farm-loop-hint {
   position: absolute;
-  top: 8px;
+  bottom: 52px;
   left: 50%;
   transform: translateX(-50%) skewX(-8deg);
   z-index: 13;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: max-content;
   max-width: 94%;
-  padding: 4px 9px;
+  padding: 4px 8px;
   background: rgba(13, 13, 16, 0.94);
   border: 2px solid var(--p5-gold);
   box-shadow: 3px 3px 0 var(--p5-red), 0 4px 12px rgba(0, 0, 0, 0.65);
-  pointer-events: auto;
+  pointer-events: none;
+  animation: failBannerSlideIn 0.18s ease-out;
+}
+
+#farm-loop-hint:not(.hidden) ~ .btn-boss-revive-ad {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes failBannerSlideIn {
+  from { opacity: 0; transform: translate(-50%, 8px) skewX(-8deg); }
+  to { opacity: 1; transform: translate(-50%, 0) skewX(-8deg); }
 }
 
 .farm-loop-hint > * {
   transform: skewX(8deg);
 }
 
+.farm-loop-hint button {
+  pointer-events: auto;
+}
+
 .farm-loop-text {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   color: var(--p5-gold);
   white-space: nowrap;
   text-shadow: 1px 1px 0 #000;
 }
 
-.btn-farm-retry {
+.btn-farm-retry,
+.btn-farm-revive-ad {
   flex-shrink: 0;
-  padding: 2px 7px;
-  font-size: 9.5px;
+  padding: 2px 6px;
+  font-size: 9px;
   font-weight: 900;
   color: var(--p5-black);
   background: var(--p5-gold);
@@ -2238,6 +2301,12 @@ button.talent-node:active { transform: translateY(1px); }
   cursor: pointer;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.btn-farm-revive-ad {
+  background: var(--p5-cyan);
+  color: var(--p5-black);
+  border-color: var(--p5-white);
 }
 
 .tutorial-finger {
@@ -2290,5 +2359,293 @@ button.talent-node:active { transform: translateY(1px); }
   from { box-shadow: 0 0 0 2px #ffd000, 0 0 8px rgba(255, 208, 0, 0.65) !important; }
   to { box-shadow: 0 0 0 3px #ffd000, 0 0 18px rgba(255, 208, 0, 1) !important; }
 }
+
+/* ==================== v3.7 长按连斩、激励广告模拟与 ?debug=1 遥测 ==================== */
+#battle-section.is-hold-attacking {
+  box-shadow:
+    inset 0 0 0 2.5px rgba(255, 208, 0, 0.92),
+    inset 0 0 20px rgba(255, 208, 0, 0.25);
+}
+
+.hold-attack-badge {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 6;
+  padding: 2px 7px;
+  font-size: 9px;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--p5-black);
+  background: var(--p5-gold);
+  border: 1.5px solid var(--p5-black);
+  box-shadow: 2px 2px 0 var(--p5-red);
+  transform: skewX(-10deg);
+  pointer-events: none;
+}
+
+.btn-boss-revive-ad {
+  position: absolute;
+  right: 8px;
+  bottom: 34px;
+  z-index: 9;
+  padding: 3px 8px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--p5-black);
+  background: linear-gradient(90deg, var(--p5-cyan), #6ef7ff);
+  border: 1.5px solid var(--p5-white);
+  box-shadow: 2px 2px 0 var(--p5-black), 0 0 10px rgba(0, 229, 255, 0.45);
+  transform: skewX(-8deg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-boss-revive-ad:active {
+  transform: skewX(-8deg) translateY(1px);
+}
+
+.btn-fairy-double-ad {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--p5-black);
+  background: var(--p5-gold);
+  border: 1.5px solid var(--p5-white);
+  box-shadow: 2px 2px 0 var(--p5-red);
+  transform: skewX(8deg);
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.btn-mana-refill-ad {
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 6px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--p5-black);
+  background: var(--p5-cyan);
+  border: 1.5px solid var(--p5-white);
+  transform: skewX(-10deg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mana-refill-ad:disabled {
+  background: #232836;
+  color: #8b93aa;
+  border-color: #4f566e;
+  cursor: not-allowed;
+}
+
+.setting-group-label {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--p5-gold);
+  padding: 2px 0 0;
+}
+
+.setting-row-compact {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.ad-mock-scroll {
+  max-width: 332px;
+}
+
+.ad-mock-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ad-mock-screen {
+  text-align: center;
+  padding: 14px 12px;
+  background: radial-gradient(circle at 50% 25%, #2d144a 0%, #0d0d10 75%);
+  border: 2px solid var(--p5-cyan);
+  box-shadow: inset 0 0 18px rgba(0, 229, 255, 0.25);
+}
+
+.ad-mock-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--p5-black);
+  background: var(--p5-cyan);
+  margin-bottom: 6px;
+}
+
+.ad-mock-label {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--p5-gold);
+}
+
+.ad-mock-desc {
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--p5-white);
+}
+
+.ad-mock-timer-num {
+  margin: 8px 0 6px;
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--p5-white);
+  text-shadow: 2px 2px 0 var(--p5-red);
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-mock-progress-track {
+  width: 100%;
+  height: 8px;
+  background: #1b1e29;
+  border: 1.5px solid var(--p5-white);
+  overflow: hidden;
+}
+
+.ad-mock-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--p5-cyan), var(--p5-gold));
+  transition: width 100ms linear;
+}
+
+.ad-mock-note {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #a9b1c6;
+  text-align: center;
+}
+
+/* ?debug=1 可折叠遥测面板 */
+#debug-panel {
+  position: absolute;
+  top: 74px;
+  right: 6px;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+#debug-panel > * {
+  pointer-events: auto;
+}
+
+.debug-toggle-btn {
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 900;
+  color: var(--p5-cyan);
+  background: rgba(13, 13, 16, 0.92);
+  border: 1.5px solid var(--p5-cyan);
+  box-shadow: 2px 2px 0 var(--p5-black);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.debug-drawer {
+  margin-top: 3px;
+  width: 248px;
+  max-height: 290px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(10, 12, 18, 0.95);
+  border: 1.5px solid var(--p5-cyan);
+  box-shadow: 3px 3px 0 var(--p5-black);
+  color: #eef2ff;
+  font-size: 9px;
+  overflow: hidden;
+}
+
+.debug-summary-line {
+  line-height: 1.35;
+  color: var(--p5-gold);
+  font-weight: 800;
+}
+
+.debug-dps-bar {
+  display: flex;
+  height: 7px;
+  width: 100%;
+  background: #232634;
+  overflow: hidden;
+  border: 1px solid #44495e;
+}
+
+.debug-dps-tap { background: var(--p5-red); }
+.debug-dps-hero { background: var(--p5-cyan); }
+.debug-dps-pet { background: var(--p5-gold); }
+.debug-dps-skill { background: var(--p5-purple); }
+
+.debug-dps-legend {
+  font-size: 8.5px;
+  color: #cbd5e1;
+  line-height: 1.3;
+}
+
+.debug-stage-table-wrap {
+  max-height: 155px;
+  overflow-y: auto;
+  border-top: 1px solid #334155;
+  padding-top: 3px;
+}
+
+.debug-stage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.5px;
+}
+
+.debug-stage-table th,
+.debug-stage-table td {
+  padding: 1px 2px;
+  text-align: right;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  white-space: nowrap;
+}
+
+.debug-stage-table th:first-child,
+.debug-stage-table td:first-child {
+  text-align: left;
+}
+
+.debug-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.debug-actions button {
+  flex: 1;
+  padding: 2px 4px;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--p5-black);
+  background: var(--p5-cyan);
+  border: 1px solid var(--p5-white);
+  cursor: pointer;
+}
+
+.debug-actions button.is-secondary {
+  background: #2a2f40;
+  color: var(--p5-white);
+}
+
 
 

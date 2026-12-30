@@ -1139,7 +1139,7 @@ export class VFXManager {
     const style = toneMap[b.tone] ?? toneMap.gold;
 
     const cx = cssWidth * 0.5;
-    const cy = Math.max(54, cssHeight * 0.19) - rise;
+    const cy = Math.max(66, cssHeight * 0.23) - rise;
     const estLen = Math.max(b.title.length * 14, b.subtitle ? b.subtitle.length * 10 : 0);
     const boxW = Math.min(cssWidth - 28, Math.max(176, estLen + 36));
     const boxH = b.subtitle ? 38 : 28;

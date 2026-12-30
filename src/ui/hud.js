@@ -1,4 +1,4 @@
-import { formatBigNumber, BigNumber } from '../core/bigNumber.js';
+import { formatBigNumber, formatHudNumber, BigNumber } from '../core/bigNumber.js';
 import { getSkillManaCost, getSwordmasterUpgradeCost } from '../core/formulas.js';
 import { getStageTheme } from '../data/stages.js';
 import { getPixelIcon } from '../canvas/spriteFactory.js';
@@ -12,6 +12,28 @@ const MONSTER_TAG_META = {
   portar: { text: '跳关+5', cls: 'type-portar' },
   manni: { text: '+20MP', cls: 'type-manni' },
 };
+
+/**
+ * 避免 #hud-monster-tag 与 #hud-monster-name 重复前缀，确保长怪名完整显示零省略号
+ */
+export function getCompactMonsterHudName(monster = {}, tagText = '') {
+  let name = String(monster?.name ?? '');
+  if (!name) return '';
+  if (tagText && (tagText.includes('巨神'))) {
+    name = name.replace(/^【(?:巨神|觉醒)】/, '');
+  }
+  if (tagText && name.startsWith(`${tagText}·`)) {
+    name = name.slice(tagText.length + 1);
+  }
+  if (tagText === '群怪' && name.startsWith('护卫·')) {
+    name = name.slice(3);
+  }
+  if (monster?.isEliteLord && name.length > 6 && monster?.variantPrefix && name.includes('·')) {
+    const basePart = name.slice(name.indexOf('·') + 1);
+    name = `${monster.variantPrefix}·${basePart}`;
+  }
+  return name;
+}
 
 export class HUDController {
   constructor(store, skills, themes, audio, callbacks = {}) {
@@ -29,17 +51,30 @@ export class HUDController {
     this.toastThrottleMap = new Map();
     this.lastManaShortagePopAt = 0;
 
+    // v3.7: 独立失败横幅 FIFO 队列（1.8s 自动消失，绝不叠字）
+    this.failBannerQueue = [];
+    this.activeFailBanner = null;
+    this.failBannerTimer = null;
+
+    // v3.7: 模拟激励视频播放状态
+    this._mockAdTimer = null;
+    this._mockAdResolve = null;
+
     this.el = {
       appFrame: document.getElementById('app-frame'),
       battleSection: document.getElementById('battle-section'),
       battleHint: document.getElementById('battle-hint'),
+      holdAttackBadge: document.getElementById('hold-attack-badge'),
       tutorialBanner: document.getElementById('tutorial-banner'),
       tutorialStepPill: document.getElementById('tutorial-step-pill'),
       tutorialStepText: document.getElementById('tutorial-step-text'),
       btnSkipTutorial: document.getElementById('btn-skip-tutorial'),
       tutorialFinger: document.getElementById('tutorial-finger'),
       farmLoopHint: document.getElementById('farm-loop-hint'),
+      farmLoopText: document.getElementById('farm-loop-text'),
       btnFarmRetryBoss: document.getElementById('btn-farm-retry-boss'),
+      btnFarmReviveAd: document.getElementById('btn-farm-revive-ad'),
+      btnBossReviveAd: document.getElementById('btn-boss-revive-ad'),
       feverWrap: document.querySelector('.fever-bar-wrap'),
       feverTitle: document.querySelector('.fever-title'),
       stageScrollBody: document.querySelector('.stage-scroll-body'),
@@ -65,14 +100,20 @@ export class HUDController {
       manaFill: document.getElementById('mana-fill'),
       manaText: document.getElementById('mana-text'),
       manaRegen: document.getElementById('mana-regen'),
+      btnManaRefillAd: document.getElementById('btn-mana-refill-ad'),
       fairyPopup: document.getElementById('fairy-popup'),
       fairyPopupTitle: document.getElementById('fairy-popup-title'),
       fairyPopupDesc: document.getElementById('fairy-popup-desc'),
+      btnFairyDoubleAd: document.getElementById('btn-fairy-double-ad'),
       btnSettings: document.getElementById('btn-settings'),
       settingsModal: document.getElementById('settings-modal'),
       btnCloseSettings: document.getElementById('btn-close-settings'),
       btnToggleMute: document.getElementById('btn-toggle-mute'),
       btnToggleFormat: document.getElementById('btn-toggle-format'),
+      btnToggleAdMaster: document.getElementById('btn-toggle-ad-master'),
+      btnToggleAdRevive: document.getElementById('btn-toggle-ad-revive'),
+      btnToggleAdDouble: document.getElementById('btn-toggle-ad-double'),
+      btnToggleAdMana: document.getElementById('btn-toggle-ad-mana'),
       formatPreviewSample: document.getElementById('format-preview-sample'),
       toast: document.getElementById('toast-banner'),
       iconOni: document.getElementById('icon-oni'),
@@ -97,6 +138,15 @@ export class HUDController {
       offlineModalBody: document.getElementById('offline-modal-body'),
       btnCloseOffline: document.getElementById('btn-close-offline'),
       btnOfflineClaim: document.getElementById('btn-offline-claim'),
+      btnOfflineDoubleAd: document.getElementById('btn-offline-double-ad'),
+      adMockModal: document.getElementById('ad-mock-modal'),
+      adMockLabel: document.getElementById('ad-mock-label'),
+      adMockDesc: document.getElementById('ad-mock-desc'),
+      adMockCountdown: document.getElementById('ad-mock-countdown'),
+      adMockProgressFill: document.getElementById('ad-mock-progress-fill'),
+      btnAdMockCancel: document.getElementById('btn-ad-mock-cancel'),
+      btnAdMockSkip: document.getElementById('btn-ad-mock-skip'),
+      btnAdMockComplete: document.getElementById('btn-ad-mock-complete'),
       p5Cutin: document.getElementById('p5-cutin-strip'),
       p5CutinImg: document.getElementById('p5-cutin-img'),
       p5CutinTitle: document.getElementById('p5-cutin-title'),
@@ -190,7 +240,16 @@ export class HUDController {
       label.textContent = skill.name;
 
       btn.append(img, label, cdMask, cdText, lockBadge, manaBadge, activeTimer);
+      btn.addEventListener('pointerdown', () => {
+        btn._ownPointerDownAt = performance.now();
+      });
       btn.addEventListener('click', () => {
+        if (
+          typeof this.callbacks.canTriggerSkillClick === 'function' &&
+          !this.callbacks.canTriggerSkillClick(btn._ownPointerDownAt ?? 0)
+        ) {
+          return;
+        }
         if (typeof this.callbacks.onCastSkill === 'function') {
           this.callbacks.onCastSkill(skill.id);
         }
@@ -229,6 +288,17 @@ export class HUDController {
       this.showToast(fmt === 'suffix' ? '已切换：K/M/B/aa 简写' : '已切换：科学计数法');
     });
 
+    const bindAdSwitch = (el, key, label) => {
+      el?.addEventListener('click', () => {
+        const nextVal = this.store.toggleAdSetting(key);
+        this.showToast(`${label}：${nextVal ? '已开启' : '已关闭'}`, 1600);
+      });
+    };
+    bindAdSwitch(this.el.btnToggleAdMaster, 'enabled', '广告总开关');
+    bindAdSwitch(this.el.btnToggleAdRevive, 'bossRevive', '失败复活广告');
+    bindAdSwitch(this.el.btnToggleAdDouble, 'rewardDouble', '奖励翻倍广告');
+    bindAdSwitch(this.el.btnToggleAdMana, 'manaRefill', '灵力补满广告');
+
     this.el.retryBoss.addEventListener('click', () => {
       if (typeof this.callbacks.onRetryBoss === 'function') {
         this.callbacks.onRetryBoss();
@@ -239,6 +309,22 @@ export class HUDController {
       if (typeof this.callbacks.onRetryBoss === 'function') {
         this.callbacks.onRetryBoss();
       }
+    });
+
+    this.el.btnFarmReviveAd?.addEventListener('click', () => {
+      this.callbacks.onAdBossRevive?.();
+    });
+
+    this.el.btnBossReviveAd?.addEventListener('click', () => {
+      this.callbacks.onAdBossRevive?.();
+    });
+
+    this.el.btnFairyDoubleAd?.addEventListener('click', () => {
+      this.callbacks.onAdFairyDouble?.();
+    });
+
+    this.el.btnManaRefillAd?.addEventListener('click', () => {
+      this.callbacks.onAdManaRefill?.();
     });
 
     this.el.btnSkipTutorial?.addEventListener('click', () => {
@@ -314,13 +400,20 @@ export class HUDController {
     });
 
     this.el.btnCloseOffline?.addEventListener('click', () => {
-      this.callbacks.onClaimOffline?.();
+      this.callbacks.onClaimOffline?.(1);
       this.closeOfflineModal();
     });
     this.el.btnOfflineClaim?.addEventListener('click', () => {
-      this.callbacks.onClaimOffline?.();
+      this.callbacks.onClaimOffline?.(1);
       this.closeOfflineModal();
     });
+    this.el.btnOfflineDoubleAd?.addEventListener('click', () => {
+      this.callbacks.onAdOfflineDouble?.();
+    });
+
+    this.el.btnAdMockCancel?.addEventListener('click', () => this.finishMockAd(false, 'cancelled'));
+    this.el.btnAdMockSkip?.addEventListener('click', () => this.finishMockAd(false, 'skipped'));
+    this.el.btnAdMockComplete?.addEventListener('click', () => this.finishMockAd(true, 'completed_manual'));
   }
 
   disarmReset() {
@@ -361,11 +454,114 @@ export class HUDController {
       </div>
       <div class="prestige-info-list">${pushLine}</div>
     `;
+    const doubleEnabled = Boolean(this.callbacks.isAdEnabled?.('rewardDouble'));
+    this.el.btnOfflineDoubleAd?.classList.toggle('hidden', !doubleEnabled);
     this.el.offlineModal.classList.remove('hidden');
   }
 
   closeOfflineModal() {
     this.el.offlineModal?.classList.add('hidden');
+  }
+
+  playMockAd({ label, rewardDesc, durationSec = 3 }) {
+    if (!this.el.adMockModal) {
+      return Promise.resolve({ completed: true, reason: 'mock_no_modal' });
+    }
+    this.finishMockAd(false, 'replaced');
+    const totalMs = Math.max(800, Math.round((Number(durationSec) || 3) * 1000));
+    const startedAt = performance.now();
+    if (this.el.adMockLabel) this.el.adMockLabel.textContent = label || '激励视频奖励';
+    if (this.el.adMockDesc) this.el.adMockDesc.textContent = rewardDesc || '完整观看即可领奖';
+    if (this.el.adMockCountdown) this.el.adMockCountdown.textContent = `${Math.ceil(totalMs / 1000)}s`;
+    if (this.el.adMockProgressFill) this.el.adMockProgressFill.style.width = '0%';
+    this.el.adMockModal.classList.remove('hidden');
+
+    return new Promise((resolve) => {
+      this._mockAdResolve = resolve;
+      this._mockAdTimer = setInterval(() => {
+        const elapsed = performance.now() - startedAt;
+        const pct = Math.max(0, Math.min(100, (elapsed / totalMs) * 100));
+        const remSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+        if (this.el.adMockProgressFill) this.el.adMockProgressFill.style.width = `${pct}%`;
+        if (this.el.adMockCountdown) this.el.adMockCountdown.textContent = `${remSec}s`;
+        if (elapsed >= totalMs) {
+          this.finishMockAd(true, 'completed');
+        }
+      }, 100);
+    });
+  }
+
+  finishMockAd(completed, reason = 'cancelled') {
+    if (this._mockAdTimer) {
+      clearInterval(this._mockAdTimer);
+      this._mockAdTimer = null;
+    }
+    this.el.adMockModal?.classList.add('hidden');
+    if (typeof this._mockAdResolve === 'function') {
+      const resolve = this._mockAdResolve;
+      this._mockAdResolve = null;
+      resolve({ completed: Boolean(completed), reason });
+    }
+  }
+
+  enqueueFailBanner({ text = '打不过？刷金升级后再战', showRetry = true, showReviveAd = false, durationMs = 1800 } = {}) {
+    if (!this.el.farmLoopHint) return;
+    const last = this.failBannerQueue.length > 0 ? this.failBannerQueue[this.failBannerQueue.length - 1] : null;
+    if ((this.activeFailBanner && this.activeFailBanner.text === text) || (last && last.text === text)) {
+      return;
+    }
+    this.failBannerQueue.push({
+      text,
+      showRetry: Boolean(showRetry),
+      showReviveAd: Boolean(showReviveAd),
+      durationMs: Math.max(600, Number(durationMs) || 1800),
+    });
+    if (this.failBannerQueue.length > 4) {
+      this.failBannerQueue.shift();
+    }
+    this.el.farmLoopHint.dataset.queueLen = String(this.failBannerQueue.length);
+    if (!this.activeFailBanner) {
+      this._promoteNextFailBanner();
+    }
+  }
+
+  _promoteNextFailBanner() {
+    if (this.failBannerTimer) {
+      clearTimeout(this.failBannerTimer);
+      this.failBannerTimer = null;
+    }
+    const next = this.failBannerQueue.shift() ?? null;
+    this.activeFailBanner = next;
+    if (!this.el.farmLoopHint) return;
+    if (!next) {
+      this.el.farmLoopHint.classList.add('hidden');
+      this.el.farmLoopHint.dataset.active = 'false';
+      this.el.farmLoopHint.dataset.queueLen = '0';
+      return;
+    }
+    if (this.el.farmLoopText) this.el.farmLoopText.textContent = next.text;
+    this.el.btnFarmRetryBoss?.classList.toggle('hidden', !next.showRetry);
+    this.el.btnFarmReviveAd?.classList.toggle('hidden', !next.showReviveAd);
+    this.el.farmLoopHint.classList.remove('hidden');
+    this.el.farmLoopHint.dataset.active = 'true';
+    this.el.farmLoopHint.dataset.queueLen = String(this.failBannerQueue.length);
+    this.failBannerTimer = setTimeout(() => {
+      this._promoteNextFailBanner();
+    }, next.durationMs);
+  }
+
+  clearFailBannerQueue() {
+    this.failBannerQueue = [];
+    this.activeFailBanner = null;
+    if (this.failBannerTimer) {
+      clearTimeout(this.failBannerTimer);
+      this.failBannerTimer = null;
+    }
+    if (this.el.farmLoopHint) {
+      this.el.farmLoopHint.classList.add('hidden');
+      this.el.farmLoopHint.dataset.active = 'false';
+      this.el.farmLoopHint.dataset.queueLen = '0';
+    }
   }
 
   openEquipmentModal(dropItem, currentItem) {
@@ -470,15 +666,26 @@ export class HUDController {
     return true;
   }
 
-  showFairyPopup(title, desc, durationMs = 2600) {
+  showFairyPopup(title, desc, durationMs = 2600, options = null) {
     if (!this.el.fairyPopup) return;
     this.el.fairyPopupTitle.textContent = title;
     this.el.fairyPopupDesc.textContent = desc;
+    const showDouble = Boolean(options?.showDoubleAd);
+    this.el.btnFairyDoubleAd?.classList.toggle('hidden', !showDouble);
     this.el.fairyPopup.classList.remove('hidden');
     if (this.fairyPopupTimer) clearTimeout(this.fairyPopupTimer);
     this.fairyPopupTimer = setTimeout(() => {
-      this.el.fairyPopup?.classList.add('hidden');
-    }, durationMs);
+      this.hideFairyPopup();
+    }, showDouble ? Math.max(durationMs, 4500) : durationMs);
+  }
+
+  hideFairyPopup() {
+    if (this.fairyPopupTimer) {
+      clearTimeout(this.fairyPopupTimer);
+      this.fairyPopupTimer = null;
+    }
+    this.el.btnFairyDoubleAd?.classList.add('hidden');
+    this.el.fairyPopup?.classList.add('hidden');
   }
 
   pulseGold() {
@@ -570,14 +777,10 @@ export class HUDController {
     this.el.stageCn.textContent = `关卡 ${state.stage}`;
     this.el.themeName.textContent = theme.name;
     this.el.themeName.className = `stage-theme-tag theme-${theme.index}`;
-    this.el.monsterName.textContent = m.name ?? '';
 
     const tutorialStep = state.ui?.tutorialStep ?? 3;
     if (this.el.battleHint) {
       this.el.battleHint.classList.toggle('is-hidden', tutorialStep < 3 || Boolean(state.ui.hasTapped) || Boolean(state.bossFailed));
-    }
-    if (this.el.farmLoopHint) {
-      this.el.farmLoopHint.classList.toggle('hidden', !state.bossFailed);
     }
 
     // 怪物类型 / 异色 / 护盾 / 编队 / 领主 / 狂暴角标（严格隔离非 Boss 阶段）
@@ -613,6 +816,15 @@ export class HUDController {
         this.el.monsterTag.className = `monster-type-tag type-var-${m.variant}`;
       }
     }
+
+    const activeTagText =
+      this.el.monsterTag && !this.el.monsterTag.classList.contains('hidden')
+        ? this.el.monsterTag.textContent
+        : '';
+    const compactName = getCompactMonsterHudName(m, activeTagText);
+    this.el.monsterName.textContent = compactName;
+    this.el.monsterName.title = m.name ?? compactName;
+    this.el.monsterName.classList.toggle('is-compact', compactName.length >= 6);
 
     // 血条配色模式
     if (this.el.hpFrame) {
@@ -657,18 +869,24 @@ export class HUDController {
     }
     this.el.retryBoss.classList.toggle('hidden', !state.bossFailed);
 
+    // 失败复活激励广告角标（1.8s 横幅消失后仍保留可点，绝不遮挡血条和怪物）
+    const reviveEnabled = Boolean(this.callbacks.isAdEnabled?.('bossRevive'));
+    const hasReviveSnap = Boolean(state.bossFailed && state.failedBossSnapshot?.stage === state.stage);
+    this.el.btnBossReviveAd?.classList.toggle('hidden', !(reviveEnabled && hasReviveSnap));
+
     const hpPct = !m.maxHp || m.maxHp.isZero()
       ? 0
       : Math.max(0, Math.min(100, m.hp.div(m.maxHp).toNumber() * 100));
     this.el.hpFill.style.width = `${hpPct}%`;
-    this.el.hpText.textContent = `${formatBigNumber(m.hp ?? BigNumber.ZERO, fmt)} / ${formatBigNumber(m.maxHp ?? BigNumber.ONE, fmt)}`;
+    this.el.hpText.textContent = `${formatHudNumber(m.hp ?? BigNumber.ZERO, fmt)} / ${formatHudNumber(m.maxHp ?? BigNumber.ONE, fmt)}`;
 
-    this.el.gold.textContent = formatBigNumber(state.gold, fmt);
-    this.el.relics.textContent = formatBigNumber(state.relics, fmt);
+    this.el.gold.textContent = formatHudNumber(state.gold, fmt);
+    this.el.relics.textContent = formatHudNumber(state.relics, fmt);
 
-    // 狂热连击（满 50 击触发，与手速解耦）
+    // 狂热连击（满 50 击触发，停手 1.2s 宽限 + ~8/s 衰减）
     const comboTarget = state.fever.comboTarget ?? this.store.config?.balance?.fever?.combo_target ?? 50;
-    const comboNow = Math.floor(state.fever.combo ?? 0);
+    const comboNow = Number(state.fever.combo ?? 0);
+    const energyNow = Number(state.fever.energy ?? 0);
     const feverPct = Math.max(0, Math.min(100, Math.round(state.fever.charge * 100)));
     const feverActive = Boolean(state.fever.active);
     this.el.feverFill.style.width = `${feverPct}%`;
@@ -677,6 +895,10 @@ export class HUDController {
     }
     if (this.el.feverWrap) {
       this.el.feverWrap.classList.toggle('is-fever-active', feverActive);
+      this.el.feverWrap.dataset.feverActive = String(feverActive);
+      this.el.feverWrap.dataset.feverCombo = comboNow.toFixed(1);
+      this.el.feverWrap.dataset.feverEnergy = energyNow.toFixed(1);
+      this.el.feverWrap.dataset.feverDecaying = String(Boolean(state.fever.isDecaying));
     }
     if (feverActive) {
       const feverMult = (state.talents?.wild_ink ?? 0) > 0 ? 3 : 2;
@@ -684,13 +906,26 @@ export class HUDController {
       this.el.feverPercent.textContent = `${state.fever.remaining.toFixed(1)}s`;
     } else {
       if (this.el.feverTitle) this.el.feverTitle.textContent = `狂热连击 (满${comboTarget}击触发)`;
-      this.el.feverPercent.textContent = `${comboNow}/${comboTarget}`;
+      this.el.feverPercent.textContent = `${Math.floor(comboNow)}/${comboTarget}`;
     }
 
     const manaPct = state.maxMana > 0 ? Math.max(0, Math.min(100, (state.mana / state.maxMana) * 100)) : 0;
     this.el.manaFill.style.width = `${manaPct}%`;
     this.el.manaText.textContent = `${Math.floor(state.mana)} / ${state.maxMana} MP`;
     this.el.manaRegen.textContent = `+${state.manaRegen.toFixed(1)}/s`;
+
+    // 灵力补满激励广告按钮
+    if (this.el.btnManaRefillAd) {
+      const manaAdEnabled = Boolean(this.callbacks.isAdEnabled?.('manaRefill'));
+      this.el.btnManaRefillAd.classList.toggle('hidden', !manaAdEnabled);
+      if (manaAdEnabled) {
+        const cdRem = Number(this.callbacks.getAdCooldown?.('manaRefill') ?? 0);
+        const manaFull = state.mana >= state.maxMana - 0.5;
+        this.el.btnManaRefillAd.disabled = cdRem > 0.05 || manaFull;
+        this.el.btnManaRefillAd.textContent =
+          cdRem > 0.05 ? `${Math.ceil(cdRem)}s` : (manaFull ? '已满MP' : '▶ 补满MP');
+      }
+    }
 
     // 技能状态（解锁、激活发光、短调息遮罩、实时耗蓝角标、缺蓝置暗标红）
     const manaMults = { skillManaReduce: state.skillManaReduce ?? 0 };
@@ -741,12 +976,26 @@ export class HUDController {
       }
     }
 
-    // 设置弹窗状态
+    // 设置弹窗状态（含 4 个广告开关）
     this.el.settingsModal.classList.toggle('hidden', !state.ui.settingsOpen);
     this.el.btnToggleMute.textContent = state.settings.muted ? '已静音' : '开启';
     this.el.btnToggleMute.classList.toggle('is-off', state.settings.muted);
     this.el.btnToggleFormat.textContent = fmt === 'suffix' ? 'K/M/B/aa' : '科学计数法';
     this.el.formatPreviewSample.textContent = formatBigNumber(PREVIEW_SAMPLE_VALUE, fmt);
+
+    const ads = state.settings.ads ?? { enabled: true, bossRevive: true, rewardDouble: true, manaRefill: true };
+    const syncSwitch = (btn, on) => {
+      if (!btn) return;
+      btn.textContent = on ? '开启' : '关闭';
+      btn.classList.toggle('is-off', !on);
+    };
+    syncSwitch(this.el.btnToggleAdMaster, ads.enabled !== false);
+    syncSwitch(this.el.btnToggleAdRevive, ads.bossRevive !== false);
+    syncSwitch(this.el.btnToggleAdDouble, ads.rewardDouble !== false);
+    syncSwitch(this.el.btnToggleAdMana, ads.manaRefill !== false);
+    if (this.el.btnOfflineDoubleAd && !this.el.offlineModal?.classList.contains('hidden')) {
+      this.el.btnOfflineDoubleAd.classList.toggle('hidden', !(ads.enabled !== false && ads.rewardDouble !== false));
+    }
 
     this.renderTutorial(state);
   }

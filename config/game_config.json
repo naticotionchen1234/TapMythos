@@ -46,8 +46,10 @@
     "base_mana_regen_per_sec": 1.6,
     "fever": {
       "combo_target": 50,
-      "combo_decay_delay_sec": 2.5,
+      "combo_decay_delay_sec": 1.2,
       "combo_decay_per_sec": 8,
+      "active_idle_delay_sec": 1.2,
+      "active_idle_decay_per_sec": 8.5,
       "duration_seconds": 8,
       "crit_chance_bonus": 0.3,
       "tap_damage_mult": 2.0

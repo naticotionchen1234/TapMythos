@@ -80,6 +80,12 @@ export function serializeState(state) {
     settings: {
       muted: Boolean(state.settings?.muted),
       numberFormat: state.settings?.numberFormat === 'scientific' ? 'scientific' : 'suffix',
+      ads: {
+        enabled: state.settings?.ads?.enabled !== false,
+        bossRevive: state.settings?.ads?.bossRevive !== false,
+        rewardDouble: state.settings?.ads?.rewardDouble !== false,
+        manaRefill: state.settings?.ads?.manaRefill !== false,
+      },
     },
     ui: {
       hasTapped: Boolean(state.ui?.hasTapped),
@@ -186,6 +192,14 @@ export function deserializeState(raw, config = null, data = {}) {
   if (raw.settings && typeof raw.settings === 'object') {
     fresh.settings.muted = Boolean(raw.settings.muted);
     fresh.settings.numberFormat = raw.settings.numberFormat === 'scientific' ? 'scientific' : 'suffix';
+    if (raw.settings.ads && typeof raw.settings.ads === 'object') {
+      fresh.settings.ads = {
+        enabled: raw.settings.ads.enabled !== false,
+        bossRevive: raw.settings.ads.bossRevive !== false,
+        rewardDouble: raw.settings.ads.rewardDouble !== false,
+        manaRefill: raw.settings.ads.manaRefill !== false,
+      };
+    }
   }
   if (raw.stats && typeof raw.stats === 'object') {
     fresh.stats.totalTaps = Math.max(0, Math.floor(Number(raw.stats.totalTaps) || 0));
@@ -262,6 +276,7 @@ export function createInitialState(config = null) {
     isBoss: false,
     isMajorBoss: false,
     bossFailed: false,
+    failedBossSnapshot: null,
     bossTimer,
     bossMaxTimer: bossTimer,
 
@@ -298,6 +313,7 @@ export function createInitialState(config = null) {
     fever: {
       charge: 0,
       combo: 0,
+      energy: 0,
       comboTarget,
       active: false,
       remaining: 0,
@@ -338,6 +354,12 @@ export function createInitialState(config = null) {
     settings: {
       muted: false,
       numberFormat: 'suffix',
+      ads: {
+        enabled: true,
+        bossRevive: true,
+        rewardDouble: true,
+        manaRefill: true,
+      },
     },
 
     stats: {
@@ -404,6 +426,22 @@ export class GameStore {
     this.state.settings.numberFormat =
       this.state.settings.numberFormat === 'suffix' ? 'scientific' : 'suffix';
     this.notify('format');
+  }
+
+  toggleAdSetting(key) {
+    const valid = ['enabled', 'bossRevive', 'rewardDouble', 'manaRefill'];
+    if (!valid.includes(key)) return false;
+    if (!this.state.settings.ads || typeof this.state.settings.ads !== 'object') {
+      this.state.settings.ads = {
+        enabled: true,
+        bossRevive: true,
+        rewardDouble: true,
+        manaRefill: true,
+      };
+    }
+    this.state.settings.ads[key] = this.state.settings.ads[key] === false;
+    this.notify('ads');
+    return this.state.settings.ads[key];
   }
 
   saveToStorage() {

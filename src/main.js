@@ -35,10 +35,13 @@ import {
   applyDamageWithSplash,
   tickBossTimer,
   retryStageBoss,
+  reviveFailedBoss,
   performPrestige,
   scheduleNextFairyDelay,
   resolveFairyReward,
 } from './data/stages.js';
+import { isDebugModeEnabled, StageTelemetryRecorder } from './core/debugTelemetry.js';
+import { AdService, AD_PLACEMENTS } from './core/adService.js';
 import { preloadAllAssets } from './canvas/spriteFactory.js';
 import { BattleRenderer } from './canvas/renderer.js';
 import { VFXManager } from './canvas/vfx.js';
@@ -99,17 +102,139 @@ async function bootstrap() {
   const renderer = new BattleRenderer(canvas, overlayCanvas, store, data.themes, vfx);
   await renderer.init();
   window.__TAP_MYTHOS_ENGINE__ = {
-    version: '3.6',
+    version: '3.7',
     get backend() { return renderer.renderBackend; },
     get activeParticles() { return vfx.particles.length + vfx.ambientPetals.length; },
     get activeDissolves() { return renderer.pixi ? renderer.pixi.getActiveDeathGhostCount() : 0; },
   };
 
+  // v3.7: 可插拔激励广告服务（默认 mock 模拟视频；上线微信可注入 wx.createRewardedVideoAd）
+  const adService = new AdService(() => store.getState().settings?.ads);
+  window.__TAP_MYTHOS_ADS__ = adService;
+  let pendingFairyDoubleGold = null;
+
+  // v3.7: ?debug=1 遥测记录器与可折叠面板（普通玩家零开销）
+  const debugEnabled = isDebugModeEnabled();
+  const telemetry = debugEnabled ? new StageTelemetryRecorder(initialState.stage) : null;
+  let debugPanelEl = null;
+  let debugToggleBtn = null;
+  let debugDrawerEl = null;
+  let debugExpanded = false;
+  let lastDebugRenderAt = 0;
+
+  function renderDebugPanel(force = false) {
+    if (!telemetry || !debugToggleBtn || !debugDrawerEl) return;
+    const now = performance.now();
+    if (!force && now - lastDebugRenderAt < 250) return;
+    lastDebugRenderAt = now;
+    const summary = telemetry.getSummary();
+    const b = summary.overallDpsBreakdown;
+    const wallTxt = summary.firstWallStage ? ` 墙S${summary.firstWallStage}@${summary.firstWallMin}m` : '';
+    debugToggleBtn.textContent = `DBG S${summary.currentStage} · ${Math.round(summary.elapsedSec)}s${wallTxt}`;
+    debugPanelEl.dataset.stage = String(summary.currentStage);
+    debugPanelEl.dataset.elapsedSec = String(summary.elapsedSec);
+    debugPanelEl.dataset.bossFails = String(summary.totalBossFails);
+    debugPanelEl.dataset.tapPct = String(b.tapPct);
+    debugPanelEl.dataset.heroPct = String(b.companionTotalPct);
+    if (!debugExpanded) return;
+    const rowsHtml = summary.stages.slice(-12).reverse().map((r) => (
+      `<tr><td>S${r.stage}</td><td>${r.durationSec}s</td><td>${r.bossFails}</td><td>${r.dpsBreakdown.tapSharePct}%</td><td>${r.dpsBreakdown.heroSharePct}%</td></tr>`
+    )).join('');
+    debugDrawerEl.innerHTML = `
+      <div class="debug-summary-line">总计 ${summary.elapsedSec}s | 当前 S${summary.currentStage} | 失败 ${summary.totalBossFails}${wallTxt ? ` |${wallTxt}` : ''}</div>
+      <div class="debug-dps-bar">
+        <div class="debug-dps-tap" style="width:${b.tapPct}%"></div>
+        <div class="debug-dps-hero" style="width:${b.companionTotalPct}%"></div>
+        <div class="debug-dps-pet" style="width:${b.petPct}%"></div>
+        <div class="debug-dps-skill" style="width:${b.activeSkillPct}%"></div>
+      </div>
+      <div class="debug-dps-legend">点按 ${b.tapPct}% · 伙伴 ${b.companionTotalPct}% · 灵兽 ${b.petPct}% · 技能 ${b.activeSkillPct}%</div>
+      <div class="debug-stage-table-wrap">
+        <table class="debug-stage-table">
+          <thead><tr><th>关</th><th>用时</th><th>败</th><th>点%</th><th>伴%</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="debug-actions">
+        <button type="button" data-dbg-act="copy">复制JSON</button>
+        <button type="button" data-dbg-act="clear" class="is-secondary">清空</button>
+        <button type="button" data-dbg-act="close" class="is-secondary">收起</button>
+      </div>
+    `;
+  }
+
+  if (telemetry) {
+    window.__TAP_MYTHOS_DEBUG__ = {
+      enabled: true,
+      getSummary: () => telemetry.getSummary(),
+      getStageRows: () => telemetry.getStageRows(),
+      exportJSON: () => telemetry.exportJSON(),
+      reset: () => {
+        telemetry.reset(store.getState().stage);
+        renderDebugPanel(true);
+      },
+    };
+    debugPanelEl = document.createElement('aside');
+    debugPanelEl.id = 'debug-panel';
+    debugToggleBtn = document.createElement('button');
+    debugToggleBtn.type = 'button';
+    debugToggleBtn.className = 'debug-toggle-btn';
+    debugToggleBtn.textContent = `DBG S${initialState.stage} · 0s`;
+    debugDrawerEl = document.createElement('div');
+    debugDrawerEl.className = 'debug-drawer hidden';
+    debugToggleBtn.addEventListener('click', () => {
+      debugExpanded = !debugExpanded;
+      debugDrawerEl.classList.toggle('hidden', !debugExpanded);
+      renderDebugPanel(true);
+    });
+    debugDrawerEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-dbg-act]');
+      if (!btn) return;
+      const act = btn.dataset.dbgAct;
+      if (act === 'copy') {
+        const json = telemetry.exportJSON();
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(json).catch(() => {});
+        hud.showToast('已复制 ?debug=1 遥测 JSON', 1800);
+      } else if (act === 'clear') {
+        telemetry.reset(store.getState().stage);
+        renderDebugPanel(true);
+      } else if (act === 'close') {
+        debugExpanded = false;
+        debugDrawerEl.classList.add('hidden');
+      }
+    });
+    debugPanelEl.append(debugToggleBtn, debugDrawerEl);
+    appFrame.appendChild(debugPanelEl);
+    renderDebugPanel(true);
+  }
+
   const stageShell = document.getElementById('stage-shell');
+  function resetShellScroll() {
+    if (stageShell) {
+      if (stageShell.scrollTop !== 0) stageShell.scrollTop = 0;
+      if (stageShell.scrollLeft !== 0) stageShell.scrollLeft = 0;
+    }
+    if (appFrame) {
+      if (appFrame.scrollTop !== 0) appFrame.scrollTop = 0;
+      if (appFrame.scrollLeft !== 0) appFrame.scrollLeft = 0;
+    }
+    if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+    if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+    if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+  }
+  stageShell?.addEventListener('scroll', resetShellScroll, { passive: true });
+  window.addEventListener('scroll', resetShellScroll, { passive: true });
+  document.addEventListener('focusout', () => setTimeout(resetShellScroll, 0));
+
   function syncViewportStage() {
+    resetShellScroll();
     const vv = window.visualViewport;
-    const vw = Math.round(vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 375));
-    const vh = Math.round(vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 740));
+    const winW = window.innerWidth || document.documentElement.clientWidth || 375;
+    const winH = window.innerHeight || document.documentElement.clientHeight || 740;
+    const cliW = document.documentElement.clientWidth || winW;
+    const cliH = document.documentElement.clientHeight || winH;
+    const vw = Math.round(Math.min(vv && vv.width > 0 ? vv.width : winW, winW > 0 ? winW : 375, cliW > 0 ? cliW : 375));
+    const vh = Math.round(Math.min(vv && vv.height > 0 ? vv.height : winH, winH > 0 ? winH : 740, cliH > 0 ? cliH : 740));
     const root = document.documentElement;
     root.style.setProperty('--app-vw', `${vw}px`);
     root.style.setProperty('--app-vh', `${vh}px`);
@@ -191,8 +316,10 @@ async function bootstrap() {
   const maxTps = config?.meta?.max_taps_per_second ?? 25;
   const feverCfg = config?.balance?.fever ?? {};
   const feverComboTarget = feverCfg.combo_target ?? 50;
-  const feverDecayDelayMs = (feverCfg.combo_decay_delay_sec ?? 2.5) * 1000;
+  const feverDecayDelayMs = (feverCfg.combo_decay_delay_sec ?? 1.2) * 1000;
   const feverDecayPerSec = feverCfg.combo_decay_per_sec ?? 8;
+  const feverActiveIdleDelayMs = (feverCfg.active_idle_delay_sec ?? 1.2) * 1000;
+  const feverActiveIdleDecayPerSec = feverCfg.active_idle_decay_per_sec ?? 8.5;
   const skillById = new Map(data.skills.map((s) => [s.id, s]));
   const heroById = new Map(data.heroes.map((h) => [h.id, h]));
   const heroRoleById = new Map(data.heroes.map((h) => [h.id, h.role]));
@@ -200,7 +327,176 @@ async function bootstrap() {
   const petTapsReq = config?.balance?.pet_fluffer?.taps_per_trigger ?? 20;
   const heroSkillTimers = new Map();
 
+  // v3.7: 长按连击状态机（按住 250ms 后最高 6 次/秒，松手/移出画布/失焦/弹窗即停）
+  const HOLD_DELAY_MS = 250;
+  const HOLD_INTERVAL_SEC = 1 / 6;
+  const battleSectionEl = document.getElementById('battle-section');
+  const holdAttackBadgeEl = document.getElementById('hold-attack-badge');
+  const holdAttack = {
+    active: false,
+    firing: false,
+    pointerId: null,
+    startMs: 0,
+    accSec: 0,
+    normX: 0.5,
+    normY: 0.43,
+    lastEndedAt: 0,
+    hits: 0,
+  };
+  canvas.dataset.holdAttack = 'false';
+  canvas.dataset.holdHits = '0';
+
+  function isAnyModalOpen() {
+    const ids = ['settings-modal', 'equipment-modal', 'prestige-modal', 'offline-modal', 'ad-mock-modal'];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    });
+  }
+
+  function stopHoldAttack() {
+    if (!holdAttack.active && !holdAttack.firing) return;
+    const pid = holdAttack.pointerId;
+    holdAttack.active = false;
+    holdAttack.firing = false;
+    holdAttack.pointerId = null;
+    holdAttack.accSec = 0;
+    holdAttack.lastEndedAt = performance.now();
+    if (pid !== null && canvas.hasPointerCapture?.(pid)) {
+      try { canvas.releasePointerCapture(pid); } catch { /* ignore */ }
+    }
+    battleSectionEl?.classList.remove('is-hold-attacking');
+    holdAttackBadgeEl?.classList.add('hidden');
+    canvas.dataset.holdAttack = 'false';
+  }
+
+  function claimOfflineReward(mult = 1) {
+    if (!pendingOfflineReward) return;
+    const rw = pendingOfflineReward;
+    pendingOfflineReward = null;
+    const st = store.getState();
+    const rewardGold = mult > 1 ? rw.goldEarned.mul(mult) : rw.goldEarned;
+    st.gold = st.gold.add(rewardGold);
+    if (rw.stagesPushed > 0) {
+      st.stage = Math.max(st.stage, rw.newStage);
+      if (st.stage > st.highestStage) st.highestStage = st.stage;
+      st.wave = 1;
+      st.isBoss = false;
+      st.isMajorBoss = false;
+      st.bossFailed = false;
+      st.failedBossSnapshot = null;
+      const m = computeMultipliers(st, data, config);
+      st.monster = createMonsterForState(st, m, config, data.themes);
+      lastThemeIndex = getStageTheme(st.stage, data.themes).index;
+      vfx.clearBossBanners?.();
+      hud.clearCutIn?.();
+      hud.clearFailBannerQueue?.();
+    }
+    spawnGoldCoins(rewardGold);
+    audio.unlock();
+    audio.playUpgrade();
+    const tag = mult > 1 ? `（${mult}×翻倍！）` : '';
+    hud.showToast(`已领取离线收益 +${formatBigNumber(rewardGold, st.settings.numberFormat)} 金币${tag}`, 2400);
+    store.saveToStorage();
+    store.notify('stage');
+  }
+
   const hud = new HUDController(store, data.skills, data.themes, audio, {
+    isAdEnabled(placement) {
+      return adService.isPlacementEnabled(placement);
+    },
+    getAdCooldown(placement) {
+      return adService.getCooldownRemaining(placement);
+    },
+    canTriggerSkillClick(ownPointerDownAt) {
+      if (holdAttack.active) return false;
+      const sinceHoldEnd = performance.now() - holdAttack.lastEndedAt;
+      if (sinceHoldEnd >= 0 && sinceHoldEnd < 180 && ownPointerDownAt <= holdAttack.lastEndedAt) {
+        return false;
+      }
+      return true;
+    },
+    async onAdBossRevive() {
+      stopHoldAttack();
+      const state = store.getState();
+      if (!state.bossFailed || !state.failedBossSnapshot || state.failedBossSnapshot.stage !== state.stage) {
+        hud.showToast('当前没有可复活的头目快照', 1800);
+        return;
+      }
+      const resAd = await adService.showRewardedAd(AD_PLACEMENTS.BOSS_REVIVE);
+      if (!resAd.completed) {
+        if (resAd.reason !== 'disabled') hud.showToast('未完整观看，未触发复活', 1800);
+        return;
+      }
+      const mults = computeMultipliers(state, data, config);
+      const rev = reviveFailedBoss(state, 20, mults, config, data.themes);
+      if (!rev.ok) return;
+      hud.clearFailBannerQueue?.();
+      telemetry?.recordBossEnter(state.stage);
+      renderer.triggerMonsterEntrance(true);
+      vfx.spawnEventBanner('广告续命成功！', `保留残血 · 追加 +${rev.bonusSeconds}s 斩杀`, 'cyan', 1.8);
+      audio.unlock();
+      audio.playSkillCast?.('war_cry');
+      store.notify('stage');
+    },
+    async onAdOfflineDouble() {
+      if (!pendingOfflineReward) return;
+      const resAd = await adService.showRewardedAd(AD_PLACEMENTS.REWARD_DOUBLE, {
+        label: '离线收益翻倍 · 2× 金币',
+        rewardDesc: '完整观看即可领取双倍离线挂机金币',
+      });
+      if (!resAd.completed) {
+        if (resAd.reason !== 'disabled') hud.showToast('未完整观看，仍可普通领取 1× 收益', 2000);
+        return;
+      }
+      claimOfflineReward(2);
+      hud.closeOfflineModal();
+    },
+    async onAdFairyDouble() {
+      if (!pendingFairyDoubleGold) return;
+      const bonusGold = pendingFairyDoubleGold;
+      const resAd = await adService.showRewardedAd(AD_PLACEMENTS.REWARD_DOUBLE, {
+        label: '祥瑞赐福翻倍 · 2× 金币',
+        rewardDesc: '完整观看即可额外补发等额精灵金币',
+      });
+      if (!resAd.completed) {
+        if (resAd.reason !== 'disabled') hud.showToast('未完整观看，已保留基础赐福金币', 1800);
+        return;
+      }
+      pendingFairyDoubleGold = null;
+      hud.hideFairyPopup?.();
+      const st = store.getState();
+      spawnGoldCoins(bonusGold);
+      audio.unlock();
+      audio.playUpgrade();
+      hud.showToast(`祥瑞翻倍！额外获得 +${formatBigNumber(bonusGold, st.settings.numberFormat)} 金币`, 2200);
+      store.notify('fairy');
+    },
+    async onAdManaRefill() {
+      stopHoldAttack();
+      const state = store.getState();
+      if (state.mana >= state.maxMana - 0.5) {
+        hud.showToast('当前灵力已满，无需补充', 1500);
+        return;
+      }
+      const cdRem = adService.getCooldownRemaining(AD_PLACEMENTS.MANA_REFILL);
+      if (cdRem > 0.05) {
+        hud.showToast(`灵力补满冷却中 (${Math.ceil(cdRem)}s)`, 1600);
+        return;
+      }
+      const resAd = await adService.showRewardedAd(AD_PLACEMENTS.MANA_REFILL);
+      if (!resAd.completed) {
+        if (resAd.reason !== 'disabled') hud.showToast('未完整观看，灵力未补充', 1800);
+        return;
+      }
+      state.mana = state.maxMana;
+      hud.pulseMana();
+      audio.unlock();
+      audio.playSkillCast?.('heavenly_strike');
+      vfx.spawnEventBanner('灵力补满！', `MP 已恢复至 ${Math.round(state.maxMana)}`, 'cyan', 1.6);
+      hud.showToast(`灵力已补满（${Math.round(state.maxMana)} MP）`, 2000);
+      store.notify('skill');
+    },
     onSkipTutorial() {
       const state = store.getState();
       if ((state.ui?.tutorialStep ?? 3) >= 3) return;
@@ -214,6 +510,8 @@ async function bootstrap() {
       if (!state.bossFailed) return;
       const mults = computeMultipliers(state, data, config);
       const res = retryStageBoss(state, mults, config, data.themes);
+      hud.clearFailBannerQueue?.();
+      telemetry?.recordBossEnter(state.stage);
       renderer.triggerMonsterEntrance(true);
       vfx.spawnEventBanner(
         res.isMajorBoss ? '巨神降临！再战' : '头目再临！',
@@ -264,7 +562,9 @@ async function bootstrap() {
       vfx.clear();
       renderer.clearTransient?.();
       hud.clearCutIn?.();
+      hud.clearFailBannerQueue?.();
       heroSkillTimers.clear();
+      telemetry?.reset(state.stage);
       renderer.triggerMonsterEntrance(false);
       vfx.spawnEventBanner(
         `轮回转生 · 第 ${res.prestigeCount} 世`,
@@ -283,7 +583,9 @@ async function bootstrap() {
       vfx.clear();
       renderer.clearTransient?.();
       hud.clearCutIn?.();
+      hud.clearFailBannerQueue?.();
       heroSkillTimers.clear();
+      telemetry?.reset(st.stage);
     },
     onConfirmReset() {
       store.resetProgress();
@@ -293,36 +595,18 @@ async function bootstrap() {
       vfx.clear();
       renderer.clearTransient?.();
       hud.clearCutIn?.();
+      hud.clearFailBannerQueue?.();
       heroSkillTimers.clear();
+      telemetry?.reset(st.stage);
+      adService.resetCooldowns();
       renderer.triggerMonsterEntrance(false);
     },
-    onClaimOffline() {
-      if (!pendingOfflineReward) return;
-      const rw = pendingOfflineReward;
-      pendingOfflineReward = null;
-      const st = store.getState();
-      st.gold = st.gold.add(rw.goldEarned);
-      if (rw.stagesPushed > 0) {
-        st.stage = Math.max(st.stage, rw.newStage);
-        if (st.stage > st.highestStage) st.highestStage = st.stage;
-        st.wave = 1;
-        st.isBoss = false;
-        st.isMajorBoss = false;
-        st.bossFailed = false;
-        const m = computeMultipliers(st, data, config);
-        st.monster = createMonsterForState(st, m, config, data.themes);
-        lastThemeIndex = getStageTheme(st.stage, data.themes).index;
-        vfx.clearBossBanners?.();
-        hud.clearCutIn?.();
-      }
-      spawnGoldCoins(rw.goldEarned);
-      audio.unlock();
-      audio.playUpgrade();
-      hud.showToast(`已领取离线收益 +${formatBigNumber(rw.goldEarned, st.settings.numberFormat)} 金币`, 2400);
-      store.saveToStorage();
-      store.notify('stage');
+    onClaimOffline(mult = 1) {
+      claimOfflineReward(mult);
     },
   });
+
+  adService.setMockPlayer((payload) => hud.playMockAd(payload));
 
   function openEquipDropModal() {
     const state = store.getState();
@@ -499,12 +783,12 @@ async function bootstrap() {
   });
 
   // 高频点击与定时器更新时跳过底部列表 DOM 重建；金币入账仅原地刷新可买状态
-  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'stage', 'fairy', 'skill', 'tutorial']);
+  const SAVE_REASONS = new Set(['prestige', 'artifact', 'equipment', 'talent', 'upgrade', 'mute', 'format', 'ads', 'stage', 'fairy', 'skill', 'tutorial']);
   store.subscribe((state, reason) => {
     hud.render(state);
     if (reason === 'gold') {
       panels.syncAffordability(state);
-    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick' && reason !== 'skill' && reason !== 'tutorial') {
+    } else if (reason !== 'tap' && reason !== 'fever' && reason !== 'tick' && reason !== 'skill' && reason !== 'tutorial' && reason !== 'ads') {
       panels.render(state);
     }
     if (SAVE_REASONS.has(reason)) {
@@ -518,6 +802,7 @@ async function bootstrap() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      stopHoldAttack();
       store.saveToStorage();
     }
   });
@@ -552,6 +837,19 @@ async function bootstrap() {
     spawnGoldCoins(res.totalGold);
 
     const clearedList = res.clearedStages ?? [];
+    if (telemetry && clearedList.length > 0) {
+      const mNow = computeMultipliers(state, data, config);
+      const hiredCount = data.heroes.filter((h) => (state.heroes[h.id] ?? 0) > 0).length;
+      const snap = {
+        heroDps: getHeroTotalDps(state, data.heroes, mNow),
+        swordmasterLevel: state.swordmasterLevel,
+        hiredHeroes: hiredCount,
+        goldEnd: formatBigNumber(state.gold, 'suffix', 1),
+      };
+      for (const cs of clearedList) {
+        telemetry.recordStageClear(cs, state.stage, telemetry.elapsedSec, snap);
+      }
+    }
 
     // 灵兽毛毛：通关第 3 关自动解锁随行
     if (!state.pet.unlocked && clearedList.some((s) => s >= petUnlockStage)) {
@@ -609,6 +907,7 @@ async function bootstrap() {
       vfx.spawnEventBanner(`第 ${res.clearedStage} 关突破！`, `踏入第 ${state.stage} 关`, 'gold', 1.65);
     }
     if (res.enteredBoss) {
+      telemetry?.recordBossEnter(state.stage);
       const majorMult = config?.balance?.major_boss_hp_mult ?? 18;
       vfx.spawnEventBanner(
         res.isMajorBoss ? `巨神降临！×${majorMult} 血量` : '头目降临！限时 30s',
@@ -682,6 +981,7 @@ async function bootstrap() {
     const titanCenter = renderer.getTitanCssCenter();
     const petPt = renderer.getPetCssPoint();
     const dmg = computePetFlufferDamage(state, data, config, mults);
+    telemetry?.recordDamage('pet', dmg, state.stage);
 
     audio.playSpiritFlame();
     renderer.triggerPetBlast();
@@ -716,6 +1016,8 @@ async function bootstrap() {
       mults,
       skillMult: options.skillMult ?? 1,
     });
+    const dmgSource = options.slashStyle === 'heavenly' || options.slashStyle === 'shadow' ? 'activeSkill' : 'tap';
+    telemetry?.recordDamage(dmgSource, damage, state.stage);
     const isFever = Boolean(state.fever.active);
     const fireActive = (state.skills?.fire_sword?.activeRemaining ?? 0) > 0;
     const slashStyle = options.slashStyle ?? (isDeadlyCrit ? 'deadly' : (fireActive ? 'fire' : 'normal'));
@@ -904,9 +1206,17 @@ async function bootstrap() {
     const reward = resolveFairyReward(state, mults, data, config);
     if (reward.type === 'gold') {
       spawnGoldCoins(reward.amount);
-      hud.showFairyPopup('祥瑞赐福 · 天降横财', `获得 +${formatBigNumber(reward.amount, fmt)} 金币 (×25)`);
+      const canDouble = adService.isPlacementEnabled(AD_PLACEMENTS.REWARD_DOUBLE);
+      pendingFairyDoubleGold = canDouble ? reward.amount : null;
+      hud.showFairyPopup(
+        '祥瑞赐福 · 天降横财',
+        `获得 +${formatBigNumber(reward.amount, fmt)} 金币 (×25)`,
+        canDouble ? 4500 : 2600,
+        { showDoubleAd: canDouble }
+      );
       vfx.spawnEventBanner('祥瑞精灵赐福！', `+${formatBigNumber(reward.amount, fmt)} 金币`, 'gold', 1.8);
     } else if (reward.skill) {
+      pendingFairyDoubleGold = null;
       const sk = reward.skill;
       if (sk.id === 'heavenly_strike') {
         const tc = renderer.getTitanCssCenter();
@@ -936,42 +1246,24 @@ async function bootstrap() {
     store.notify('fairy');
   }
 
-  function handleBattleTap(event) {
+  function performPlayerStrike(normX, normY, nowMs, { isHold = false } = {}) {
     const state = store.getState();
-    const nowMs = performance.now();
-
-    const rect = canvas.getBoundingClientRect();
-    const cssX = rect.width > 0 ? ((event.clientX - rect.left) * renderer.cssWidth) / rect.width : 0;
-    const cssY = rect.height > 0 ? ((event.clientY - rect.top) * renderer.cssHeight) / rect.height : 0;
-
-    // 优先判定点击祥瑞精灵
-    if (renderer.hitTestFairy(cssX, cssY)) {
-      audio.unlock();
-      catchFairy();
-      return;
-    }
-
-    // 判定点击地面发光装备球
-    if (renderer.hitTestEquipmentOrb(cssX, cssY)) {
-      audio.unlock();
-      openEquipDropModal();
-      return;
-    }
-
     pruneTapTimestamps(state.fever.recentTapTimestamps, nowMs);
     if (state.fever.recentTapTimestamps.length >= maxTps) {
-      return;
+      return 'throttled';
     }
 
     audio.unlock();
     state.fever.recentTapTimestamps.push(nowMs);
     state.fever.lastTapTime = nowMs;
+    state.fever.isDecaying = false;
     state.stats.totalTaps += 1;
+    telemetry?.recordTap(state.stage);
     if (!state.ui.hasTapped) {
       state.ui.hasTapped = true;
     }
 
-    // 狂热连击（与手速解耦）：累计满 50 击立即触发 8s FEVER
+    // 狂热连击（与手速解耦）：累计满 50 击立即触发 8s FEVER（激活态 energy=50）
     if (!state.fever.active) {
       const mults = computeMultipliers(state, data, config);
       state.fever.comboTarget = feverComboTarget;
@@ -979,9 +1271,11 @@ async function bootstrap() {
       state.fever.charge = state.fever.combo / feverComboTarget;
       if (state.fever.combo >= feverComboTarget) {
         state.fever.active = true;
+        state.fever.energy = feverComboTarget;
         state.fever.remaining = mults.feverDuration;
         state.fever.combo = 0;
         state.fever.charge = 1;
+        state.fever.lastTapTime = nowMs;
         vfx.triggerShake(3.5);
         vfx.spawnEventBanner('狂热连击燃起！', `满${feverComboTarget}击触发 · 伤害×${mults.feverTapMult} · 暴击+30%`, 'gold', 1.5);
         hud.triggerCutIn('FEVER!', `DAMAGE ×${mults.feverTapMult} · CRIT +30%`, 'swordmaster', 'gold', 760);
@@ -993,18 +1287,82 @@ async function bootstrap() {
       }
     }
 
+    executeStrike(normX, normY, { countForPet: true, manualOrClone: true, isHold });
+    return 'attack';
+  }
+
+  function clientToCanvasNorm(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const cssX = rect.width > 0 ? ((clientX - rect.left) * renderer.cssWidth) / rect.width : 0;
+    const cssY = rect.height > 0 ? ((clientY - rect.top) * renderer.cssHeight) / rect.height : 0;
     const normX = renderer.cssWidth > 0 ? Math.max(0.1, Math.min(0.9, cssX / renderer.cssWidth)) : 0.5;
     const normY = renderer.cssHeight > 0 ? Math.max(0.1, Math.min(0.85, cssY / renderer.cssHeight)) : 0.43;
-    executeStrike(normX, normY, { countForPet: true, manualOrClone: true });
+    return { rect, cssX, cssY, normX, normY };
+  }
+
+  function handleBattleTap(event) {
+    const nowMs = performance.now();
+    const { cssX, cssY, normX, normY } = clientToCanvasNorm(event.clientX, event.clientY);
+
+    // 优先判定点击祥瑞精灵
+    if (renderer.hitTestFairy(cssX, cssY)) {
+      audio.unlock();
+      catchFairy();
+      return 'hit_fairy';
+    }
+
+    // 判定点击地面发光装备球
+    if (renderer.hitTestEquipmentOrb(cssX, cssY)) {
+      audio.unlock();
+      openEquipDropModal();
+      return 'hit_orb';
+    }
+
+    return performPlayerStrike(normX, normY, nowMs, { isHold: false });
   }
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button > 0) return;
-    handleBattleTap(event);
+    if (event.button > 0 || isAnyModalOpen()) return;
+    const result = handleBattleTap(event);
+    if (result === 'attack' || result === 'throttled') {
+      const { normX, normY } = clientToCanvasNorm(event.clientX, event.clientY);
+      holdAttack.active = true;
+      holdAttack.firing = false;
+      holdAttack.pointerId = event.pointerId;
+      holdAttack.startMs = performance.now();
+      holdAttack.accSec = 0;
+      holdAttack.normX = normX;
+      holdAttack.normY = normY;
+      try { canvas.setPointerCapture?.(event.pointerId); } catch { /* ignore */ }
+    }
   });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!holdAttack.active || event.pointerId !== holdAttack.pointerId) return;
+    const { rect, normX, normY } = clientToCanvasNorm(event.clientX, event.clientY);
+    const outX = event.clientX < rect.left || event.clientX > rect.right;
+    const outY = event.clientY < rect.top || event.clientY > rect.bottom - 4;
+    if (outX || outY) {
+      stopHoldAttack();
+      return;
+    }
+    holdAttack.normX = normX;
+    holdAttack.normY = normY;
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (event.pointerId === holdAttack.pointerId) stopHoldAttack();
+  });
+  canvas.addEventListener('pointercancel', (event) => {
+    if (event.pointerId === holdAttack.pointerId) stopHoldAttack();
+  });
+  canvas.addEventListener('lostpointercapture', (event) => {
+    if (event.pointerId === holdAttack.pointerId) stopHoldAttack();
+  });
+  window.addEventListener('pointerup', () => stopHoldAttack());
+  window.addEventListener('pointercancel', () => stopHoldAttack());
+  window.addEventListener('blur', () => stopHoldAttack());
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-  // 主循环：驱动狂热条、Boss 30s 倒计时、被动回蓝、祥瑞精灵、主动技能冷却/暗影分身、伙伴 DPS 与十绝技
+  // 主循环：驱动长按连击、狂热条、Boss 30s 倒计时、被动回蓝、祥瑞精灵、主动技能冷却/暗影分身、伙伴 DPS 与十绝技
   let lastTime = performance.now();
   let lastHudSync = 0;
   let shadowCloneAcc = 0;
@@ -1025,7 +1383,37 @@ async function bootstrap() {
     state.manaRegen = mults.manaRegen;
     state.skillManaReduce = mults.skillManaReduce ?? 0;
 
-    // 0. 灵狐附体天赋：灵兽毛毛每秒自动点击 3 次
+    if (telemetry) {
+      telemetry.tick(dt, state.stage);
+    }
+
+    // 0. 长按自动连击（250ms 延迟后最高 6 次/秒；弹窗打开立刻停止）
+    if (holdAttack.active) {
+      if (isAnyModalOpen()) {
+        stopHoldAttack();
+      } else if (now - holdAttack.startMs >= HOLD_DELAY_MS) {
+        if (!holdAttack.firing) {
+          holdAttack.firing = true;
+          holdAttack.accSec = 0;
+          battleSectionEl?.classList.add('is-hold-attacking');
+          holdAttackBadgeEl?.classList.remove('hidden');
+          canvas.dataset.holdAttack = 'true';
+          performPlayerStrike(holdAttack.normX, holdAttack.normY, now, { isHold: true });
+          holdAttack.hits += 1;
+          canvas.dataset.holdHits = String(holdAttack.hits);
+        } else {
+          holdAttack.accSec += dt;
+          if (holdAttack.accSec >= HOLD_INTERVAL_SEC) {
+            holdAttack.accSec = Math.min(holdAttack.accSec - HOLD_INTERVAL_SEC, HOLD_INTERVAL_SEC * 0.5);
+            performPlayerStrike(holdAttack.normX, holdAttack.normY, now, { isHold: true });
+            holdAttack.hits += 1;
+            canvas.dataset.holdHits = String(holdAttack.hits);
+          }
+        }
+      }
+    }
+
+    // 0.5 灵狐附体天赋：灵兽毛毛每秒自动点击 3 次
     if (state.pet?.unlocked && (state.talents?.fox_spirit ?? 0) > 0) {
       foxAutoTapAcc += dt;
       if (foxAutoTapAcc >= 1 / 3) {
@@ -1044,27 +1432,50 @@ async function bootstrap() {
     state.mana = Math.min(state.maxMana, state.mana + state.manaRegen * dt);
     if (Math.floor(state.mana) !== prevManaInt) hudDirty = true;
 
-    // 2. 狂热连击条（Combo-Driven Fever）
+    // 2. 狂热连击条（停手先给 1.2s 宽限，再约 8 点/秒衰减，完全停手约 6s 结束）
     const fever = state.fever;
     const prevCharge = fever.charge;
     const prevActive = fever.active;
     const prevComboInt = Math.floor(fever.combo ?? 0);
+    const prevEnergyInt = Math.floor(fever.energy ?? 0);
+    const prevDecaying = Boolean(fever.isDecaying);
     pruneTapTimestamps(fever.recentTapTimestamps, now);
     fever.comboTarget = feverComboTarget;
+    const idleMs = fever.lastTapTime > 0 ? Math.max(0, now - fever.lastTapTime) : 0;
 
     if (fever.active) {
-      fever.remaining = Math.max(0, fever.remaining - dt);
-      fever.charge = mults.feverDuration > 0 ? fever.remaining / mults.feverDuration : 0;
-      if (fever.remaining <= 0) {
+      const feverDur = Math.max(0.1, mults.feverDuration || 8);
+      if (fever.energy === undefined || fever.energy <= 0) {
+        fever.energy = feverComboTarget * Math.max(0, Math.min(1, fever.remaining / feverDur));
+      }
+      const inGrace = idleMs <= feverActiveIdleDelayMs;
+      const drainPerSec = inGrace ? (feverComboTarget / feverDur) : feverActiveIdleDecayPerSec;
+      fever.isDecaying = !inGrace;
+      fever.energy = Math.max(0, fever.energy - drainPerSec * dt);
+      fever.charge = feverComboTarget > 0 ? fever.energy / feverComboTarget : 0;
+      fever.remaining = fever.charge * feverDur;
+      if (fever.energy <= 0.001) {
         fever.active = false;
         fever.combo = 0;
+        fever.energy = 0;
         fever.charge = 0;
+        fever.remaining = 0;
+        fever.isDecaying = false;
       }
-    } else if ((fever.combo ?? 0) > 0 && now - fever.lastTapTime > feverDecayDelayMs) {
+    } else if ((fever.combo ?? 0) > 0 && idleMs > feverDecayDelayMs) {
+      fever.isDecaying = true;
       fever.combo = Math.max(0, (fever.combo ?? 0) - feverDecayPerSec * dt);
       fever.charge = feverComboTarget > 0 ? fever.combo / feverComboTarget : 0;
+    } else {
+      fever.isDecaying = false;
     }
-    if (prevActive !== fever.active || Math.abs(prevCharge - fever.charge) > 0.004 || Math.floor(fever.combo ?? 0) !== prevComboInt) {
+    if (
+      prevActive !== fever.active ||
+      prevDecaying !== Boolean(fever.isDecaying) ||
+      Math.abs(prevCharge - fever.charge) > 0.004 ||
+      Math.floor(fever.combo ?? 0) !== prevComboInt ||
+      Math.floor(fever.energy ?? 0) !== prevEnergyInt
+    ) {
       hudDirty = true;
     }
 
@@ -1123,6 +1534,7 @@ async function bootstrap() {
         heroAttackAcc -= interval;
         let dmg = totalHeroDps.mul(interval);
         if (state.isBoss) dmg = dmg.mul(mults.bossDmgMult);
+        telemetry?.recordDamage('hero', dmg, state.stage);
         const hiredIds = data.heroes.filter((h) => (state.heroes[h.id] ?? 0) > 0).map((h) => h.id);
         const wave = [];
         const pickCount = Math.min(4, hiredIds.length);
@@ -1164,6 +1576,7 @@ async function bootstrap() {
           const singleDps = getHeroSingleEffectiveDps(hero, state, mults, data.heroes);
           let burstDmg = singleDps.mul(hero.skill.dmgMult).mul(1 + star * 0.25);
           if (state.isBoss) burstDmg = burstDmg.mul(mults.bossDmgMult);
+          telemetry?.recordDamage('heroSkill', burstDmg, state.stage);
           const origin = renderer.triggerHeroSkill(hero.id, hero.skill.color);
           vfx.spawnHeroSignatureSkill(hero, origin.x, origin.y, titanCenter.x, titanCenter.y);
           renderer.triggerMonsterHit(origin.x < titanCenter.x ? 1 : -1);
@@ -1194,15 +1607,21 @@ async function bootstrap() {
       }
     }
 
-    // 5. Boss 30s 倒计时（超时退回刷怪 + 脉冲「再战头目」+ 明确循环提示）
+    // 5. Boss 30s 倒计时（超时退回刷怪 + 1.8s 非阻挡排队横幅 + 左上「再战头目」+ 右下「广告复活」）
     if (state.isBoss) {
       const beforeSec = Math.ceil(state.bossTimer);
       const bossRes = tickBossTimer(state, dt, mults, config, data.themes);
       if (bossRes.timedOut) {
+        telemetry?.recordBossFail(state.stage, telemetry.elapsedSec);
         vfx.clearBossBanners?.();
         hud.clearCutIn?.();
-        vfx.spawnEventBanner('打不过？刷金升级后再战', '当前可无限刷金变强 · 升级后点左上角「再战头目」', 'gold', 3.4);
-        hud.showToast('打不过？刷金升级后再战！升级后点左上角「再战头目」', 3600);
+        vfx.spawnEventBanner('头目超时 · 刷金升级后再战', '升级后点左上角「再战头目」或看广告续时', 'gold', 1.8);
+        hud.enqueueFailBanner?.({
+          text: '打不过？刷金升级后再战',
+          showRetry: true,
+          showReviveAd: adService.isPlacementEnabled(AD_PLACEMENTS.BOSS_REVIVE),
+          durationMs: 1800,
+        });
         renderer.triggerMonsterEntrance(false);
         store.notify('stage');
       } else if (Math.ceil(state.bossTimer) !== beforeSec) {
@@ -1233,6 +1652,11 @@ async function bootstrap() {
       }
     }
 
+    // 灵力补满广告冷却每秒同步刷新一次按钮文案
+    if (adService.getCooldownRemaining(AD_PLACEMENTS.MANA_REFILL) > 0 && now - lastHudSync >= 400) {
+      hudDirty = true;
+    }
+
     if (now - lastAutoSave >= 10000) {
       lastAutoSave = now;
       store.saveToStorage();
@@ -1241,6 +1665,10 @@ async function bootstrap() {
     if (hudDirty && now - lastHudSync >= 50) {
       lastHudSync = now;
       store.notify('tick');
+    }
+
+    if (telemetry) {
+      renderDebugPanel(false);
     }
 
     vfx.update(dt);

@@ -579,6 +579,7 @@ export function applyDamageWithSplash(state, damageBN, mults = null, config = nu
       state.isBoss = false;
       state.isMajorBoss = false;
       state.bossFailed = false;
+      state.failedBossSnapshot = null;
       state.bossTimer = bossMaxTimer;
       portarTriggered = true;
     } else if (state.isBoss) {
@@ -594,6 +595,7 @@ export function applyDamageWithSplash(state, damageBN, mults = null, config = nu
       state.isBoss = false;
       state.isMajorBoss = false;
       state.bossFailed = false;
+      state.failedBossSnapshot = null;
       state.bossTimer = bossMaxTimer;
     } else if (state.bossFailed) {
       // Boss 超时后的无限刷小怪循环（不自动进 Boss）
@@ -639,13 +641,26 @@ export function applyDamageWithSplash(state, damageBN, mults = null, config = nu
 }
 
 /**
- * Boss 限时倒计时：超时不死亡不掉级，退回普通小怪无限刷金并弹出「再战头目」
+ * Boss 限时倒计时：超时不死亡不掉级，保存残血快照供激励广告复活，退回普通小怪无限刷金并弹出「再战头目」
  */
 export function tickBossTimer(state, dt, mults = null, config = null, themes = DEFAULT_STAGE_THEMES, rng = Math.random) {
   if (!state.isBoss) return { timedOut: false };
   const bossMaxTimer = config?.balance?.boss_timer_seconds ?? 30;
   state.bossTimer = Math.max(0, state.bossTimer - dt);
   if (state.bossTimer <= 0) {
+    state.failedBossSnapshot = state.monster
+      ? {
+          stage: state.stage,
+          isMajorBoss: Boolean(state.isMajorBoss),
+          monster: {
+            ...state.monster,
+            hp: BigNumber.from(state.monster.hp),
+            maxHp: BigNumber.from(state.monster.maxHp),
+            escorts: Array.isArray(state.monster.escorts) ? state.monster.escorts.map((e) => ({ ...e })) : [],
+            accessories: Array.isArray(state.monster.accessories) ? [...state.monster.accessories] : [],
+          },
+        }
+      : null;
     state.isBoss = false;
     state.isMajorBoss = false;
     state.bossFailed = true;
@@ -663,6 +678,7 @@ export function tickBossTimer(state, dt, mults = null, config = null, themes = D
 export function retryStageBoss(state, mults = null, config = null, themes = DEFAULT_STAGE_THEMES, rng = Math.random) {
   const bossMaxTimer = config?.balance?.boss_timer_seconds ?? 30;
   state.bossFailed = false;
+  state.failedBossSnapshot = null;
   state.isBoss = true;
   state.isMajorBoss = isMajorBossStage(state.stage);
   state.bossTimer = bossMaxTimer;
@@ -672,6 +688,40 @@ export function retryStageBoss(state, mults = null, config = null, themes = DEFA
     enteredBoss: true,
     isMajorBoss: state.isMajorBoss,
     newMonster: state.monster,
+  };
+}
+
+/**
+ * 激励广告失败复活：恢复刚才超时 Boss 的剩余血量并续加 bonusSeconds（默认 20s）继续斩杀
+ */
+export function reviveFailedBoss(state, bonusSeconds = 20, mults = null, config = null, themes = DEFAULT_STAGE_THEMES, rng = Math.random) {
+  const snap = state.failedBossSnapshot;
+  const safeBonus = Math.max(5, Number(bonusSeconds) || 20);
+  if (!snap || snap.stage !== state.stage || !snap.monster) {
+    return { ok: false, reason: 'no_snapshot' };
+  }
+  state.bossFailed = false;
+  state.isBoss = true;
+  state.isMajorBoss = Boolean(snap.isMajorBoss);
+  state.bossTimer = safeBonus;
+  state.bossMaxTimer = safeBonus;
+  state.monster = {
+    ...snap.monster,
+    hp: BigNumber.from(snap.monster.hp),
+    maxHp: BigNumber.from(snap.monster.maxHp),
+    escorts: Array.isArray(snap.monster.escorts) ? snap.monster.escorts.map((e) => ({ ...e })) : [],
+    accessories: Array.isArray(snap.monster.accessories) ? [...snap.monster.accessories] : [],
+  };
+  if (state.monster.hp.lte(0)) {
+    state.monster.hp = BigNumber.ONE;
+  }
+  state.failedBossSnapshot = null;
+  return {
+    ok: true,
+    enteredBoss: true,
+    isMajorBoss: state.isMajorBoss,
+    newMonster: state.monster,
+    bonusSeconds: safeBonus,
   };
 }
 
@@ -727,6 +777,7 @@ export function performPrestige(state, data = {}, config = null, rng = Math.rand
   state.isBoss = false;
   state.isMajorBoss = false;
   state.bossFailed = false;
+  state.failedBossSnapshot = null;
   state.bossTimer = bossMaxTimer;
   state.bossMaxTimer = bossMaxTimer;
 
@@ -759,6 +810,7 @@ export function performPrestige(state, data = {}, config = null, rng = Math.rand
 
   state.fever.charge = 0;
   state.fever.combo = 0;
+  state.fever.energy = 0;
   state.fever.active = false;
   state.fever.remaining = 0;
   state.fever.recentTapTimestamps = [];

@@ -19,7 +19,7 @@
       <div class="boot-splash-card">
         <div class="boot-splash-en">TAP MYTHOS</div>
         <div class="boot-splash-cn">狂点巨神录</div>
-        <div class="boot-splash-ver">v3.6 · WebP 合图 + PixiJS WebGL2 引擎版</div>
+        <div class="boot-splash-ver">v3.7 · 手感精修 + 遥测基线 + 激励广告框架</div>
         <div class="boot-splash-bar"><span></span></div>
       </div>
     </div>
@@ -75,22 +75,26 @@
     <!-- 2. 核心正面仰视战斗画布 (44%) -->
     <section id="battle-section" aria-label="水墨战斗画布">
       <canvas id="battle-canvas" width="195" height="370"></canvas>
-      <div class="battle-hint" id="battle-hint">狂点屏幕挥刀斩妖</div>
+      <div class="battle-hint" id="battle-hint">狂点或长按挥刀斩妖</div>
+      <div class="hold-attack-badge hidden" id="hold-attack-badge" aria-hidden="true">长按连斩 6/s</div>
       <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
         <span id="tutorial-step-pill" class="tutorial-step-pill">1/3</span>
         <span id="tutorial-step-text" class="tutorial-step-text">点击屏幕攻击妖魔！</span>
         <button type="button" id="btn-skip-tutorial" class="btn-skip-tutorial">跳过</button>
       </div>
       <div id="farm-loop-hint" class="farm-loop-hint hidden" role="status" aria-live="polite">
-        <span class="farm-loop-text">打不过？刷金升级后再战</span>
+        <span class="farm-loop-text" id="farm-loop-text">打不过？刷金升级后再战</span>
         <button type="button" id="btn-farm-retry-boss" class="btn-farm-retry">再战头目</button>
+        <button type="button" id="btn-farm-revive-ad" class="btn-farm-revive-ad hidden">▶ 复活+20s</button>
       </div>
+      <button type="button" id="btn-boss-revive-ad" class="btn-boss-revive-ad hidden">▶ 广告复活+20s</button>
       <div id="fairy-popup" class="fairy-popup hidden" role="status" aria-live="polite">
         <img src="./assets/icons/fairy.webp" alt="祥瑞精灵" class="fairy-popup-icon">
         <div class="fairy-popup-body">
           <div class="fairy-popup-title" id="fairy-popup-title">祥瑞赐福</div>
           <div class="fairy-popup-desc" id="fairy-popup-desc">获得大额金币！</div>
         </div>
+        <button type="button" id="btn-fairy-double-ad" class="btn-fairy-double-ad hidden">▶ 翻倍</button>
       </div>
       <div id="p5-cutin-strip" class="p5-cutin-strip hidden" aria-hidden="true">
         <img id="p5-cutin-img" class="p5-cutin-img" src="./assets/icons/hero_swordmaster.webp" alt="">
@@ -119,6 +123,7 @@
           <span class="mana-text" id="mana-text">100 / 100 MP</span>
           <span class="mana-regen" id="mana-regen">+1.6/s</span>
         </div>
+        <button type="button" id="btn-mana-refill-ad" class="btn-mana-refill-ad hidden">▶ 补满MP</button>
       </div>
     </section>
 
@@ -167,6 +172,38 @@
           </div>
 
           <div class="setting-divider"></div>
+          <div class="setting-group-label">激励广告模拟（微信小游戏预留）</div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-name">广告总开关</div>
+              <div class="setting-desc">关闭后隐藏全部 3 处激励视频入口</div>
+            </div>
+            <button type="button" id="btn-toggle-ad-master" class="btn-setting-toggle">开启</button>
+          </div>
+
+          <div class="setting-row setting-row-compact">
+            <div class="setting-info">
+              <div class="setting-name">失败复活 (+20s)</div>
+            </div>
+            <button type="button" id="btn-toggle-ad-revive" class="btn-setting-toggle">开启</button>
+          </div>
+
+          <div class="setting-row setting-row-compact">
+            <div class="setting-info">
+              <div class="setting-name">奖励翻倍 (2×)</div>
+            </div>
+            <button type="button" id="btn-toggle-ad-double" class="btn-setting-toggle">开启</button>
+          </div>
+
+          <div class="setting-row setting-row-compact">
+            <div class="setting-info">
+              <div class="setting-name">灵力补满 (100% MP)</div>
+            </div>
+            <button type="button" id="btn-toggle-ad-mana" class="btn-setting-toggle">开启</button>
+          </div>
+
+          <div class="setting-divider"></div>
 
           <div class="setting-row">
             <div class="setting-info">
@@ -196,7 +233,7 @@
         </div>
         <div class="modal-footer-seal">
           <span class="seal-stamp">TAP MYTHOS</span>
-          <span class="build-tag">v3.6 · WebP 合图 + PixiJS WebGL2 引擎版</span>
+          <span class="build-tag">v3.7 · 手感精修 + 遥测基线 + 激励广告框架</span>
         </div>
       </div>
     </div>
@@ -240,7 +277,34 @@
         </div>
         <div class="modal-body" id="offline-modal-body"></div>
         <div class="modal-actions">
-          <button type="button" id="btn-offline-claim" class="btn-modal-primary">领取收益</button>
+          <button type="button" id="btn-offline-claim" class="btn-modal-secondary">普通领取</button>
+          <button type="button" id="btn-offline-double-ad" class="btn-modal-primary hidden">▶ 广告 2× 翻倍</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模拟激励视频广告播放器弹窗（v3.7 微信小游戏前预留） -->
+    <div id="ad-mock-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ad-mock-title">
+      <div class="modal-scroll ad-mock-scroll">
+        <div class="modal-header">
+          <h2 id="ad-mock-title" class="modal-title">模拟激励视频 // MOCK AD</h2>
+          <button type="button" id="btn-ad-mock-cancel" class="btn-modal-close" aria-label="关闭广告">×</button>
+        </div>
+        <div class="modal-body ad-mock-body">
+          <div class="ad-mock-screen">
+            <div class="ad-mock-badge">MOCK REWARDED VIDEO</div>
+            <div class="ad-mock-label" id="ad-mock-label">激励视频奖励</div>
+            <div class="ad-mock-desc" id="ad-mock-desc">完整观看 3 秒即可领奖</div>
+            <div class="ad-mock-timer-num" id="ad-mock-countdown">3s</div>
+            <div class="ad-mock-progress-track">
+              <div class="ad-mock-progress-fill" id="ad-mock-progress-fill"></div>
+            </div>
+          </div>
+          <div class="ad-mock-note">上线微信小游戏时将自动替换为 wx.createRewardedVideoAd</div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-ad-mock-skip" class="btn-modal-secondary">跳过（无奖励）</button>
+          <button type="button" id="btn-ad-mock-complete" class="btn-modal-primary">模拟看完领奖</button>
         </div>
       </div>
     </div>
@@ -261,8 +325,12 @@
   <script>
     (function () {
       var vv = window.visualViewport;
-      var vw = Math.round(vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 375));
-      var vh = Math.round(vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 740));
+      var winW = window.innerWidth || document.documentElement.clientWidth || 375;
+      var winH = window.innerHeight || document.documentElement.clientHeight || 740;
+      var cliW = document.documentElement.clientWidth || winW;
+      var cliH = document.documentElement.clientHeight || winH;
+      var vw = Math.round(Math.min.apply(null, [vv && vv.width > 0 ? vv.width : winW, winW > 0 ? winW : 375, cliW > 0 ? cliW : 375]));
+      var vh = Math.round(Math.min.apply(null, [vv && vv.height > 0 ? vv.height : winH, winH > 0 ? winH : 740, cliH > 0 ? cliH : 740]));
       var root = document.documentElement;
       root.style.setProperty('--app-vw', vw + 'px');
       root.style.setProperty('--app-vh', vh + 'px');
