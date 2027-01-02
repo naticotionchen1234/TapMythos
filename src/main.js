@@ -89,6 +89,7 @@ async function bootstrap() {
 
   const audio = new SynthAudio();
   audio.setMuted(Boolean(initialState.settings?.muted));
+  audio.preloadSamples();
   let pendingOfflineReward = null;
   if (loadInfo.loaded && loadInfo.offlineSeconds >= 60) {
     pendingOfflineReward = computeOfflineRewards(initialState, loadInfo.offlineSeconds, data, config);
@@ -106,6 +107,7 @@ async function bootstrap() {
     get backend() { return renderer.renderBackend; },
     get activeParticles() { return vfx.particles.length + vfx.ambientPetals.length; },
     get activeDissolves() { return renderer.pixi ? renderer.pixi.getActiveDeathGhostCount() : 0; },
+    get audioSamples() { return audio.getAttackAudioState(); },
   };
 
   // v3.7: 可插拔激励广告服务（默认 mock 模拟视频；上线微信可注入 wx.createRewardedVideoAd）
@@ -1061,8 +1063,11 @@ async function bootstrap() {
     );
     vfx.triggerShake(options.slashStyle === 'heavenly' ? 8 : (strikeInfo.isFinisher ? 6.5 : (isCrit || isDeadlyCrit ? 6 : 1.8)));
     if (!options.silent) {
-      if (isDeadlyCrit) audio.playDeadlyCrit(isFever);
-      else audio.playTap(isCrit, isFever);
+      if (isDeadlyCrit || options.slashStyle === 'heavenly') {
+        audio.playDeadlyCrit(isFever);
+      } else {
+        audio.playTap(isCrit, isFever, { isFinisher: Boolean(strikeInfo.isFinisher) });
+      }
     }
 
     // 点金之手：每次点击额外掉落铜钱
